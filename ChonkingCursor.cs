@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Chonking Cursor")]
 [assembly: System.Reflection.AssemblyProduct("Chonking Cursor")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
 
 namespace ChonkingCursorApp
 {
@@ -1097,15 +1097,21 @@ namespace ChonkingCursorApp
         [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
         [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
 
-        // A full-screen window fills its whole monitor, taskbar included, and has no title bar.
-        public static bool Covers(Rectangle window, Rectangle screen, int style, string className)
+        // Full screen means the picture inside the window fills the whole monitor, taskbar included.
+        // Some games (Dota 2 among them) say they have a title bar while showing none, so the
+        // inside area is measured. A maximized window with a title bar never counts.
+        public static bool Covers(Rectangle window, Rectangle inside, Rectangle screen, int style, string className)
         {
             if (className == "Progman" || className == "WorkerW") return false; // The desktop itself.
-            return (style & 0x00C00000) != 0x00C00000 && window.Contains(screen);
+            bool titled = (style & 0x00C00000) == 0x00C00000, maximized = (style & 0x01000000) != 0;
+            if (!titled) return window.Contains(screen);
+            return !maximized && inside.Contains(screen);
         }
 
         // True while a game, video or slideshow has the whole screen.
@@ -1119,7 +1125,11 @@ namespace ChonkingCursorApp
             if (front == IntPtr.Zero || !GetWindowRect(front, out r)) return false;
             var name = new System.Text.StringBuilder(64);
             GetClassName(front, name, name.Capacity);
-            return Covers(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), Screen.FromHandle(front).Bounds, GetWindowLong(front, -16), name.ToString());
+            RECT c;
+            var corner = new POINT(0, 0);
+            if (!GetClientRect(front, out c) || !ClientToScreen(front, ref corner)) return false;
+            return Covers(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), new Rectangle(corner.X, corner.Y, c.Right, c.Bottom),
+                          Screen.FromHandle(front).Bounds, GetWindowLong(front, -16), name.ToString());
         }
 
         // Only asks whether a typing key is down or was just tapped. Nothing is recorded.
@@ -1865,13 +1875,18 @@ namespace ChonkingCursorApp
             {
                 Native.SetProcessDPIAware();
                 var screen = new Rectangle(0, 0, 1920, 1080);
-                const int titled = 0x00C00000;
+                const int titled = 0x00C00000, maximized = 0x01000000;
+                var above = Rectangle.FromLTRB(-8, -8, 1928, 1040);  // A maximized window with the taskbar showing.
+                var whole = Rectangle.FromLTRB(-8, -8, 1928, 1088);  // The same with no taskbar.
                 File.WriteAllLines(args[1], new[] {
-                    "borderless game     hides " + Native.Covers(screen, screen, 0, "Game"),
-                    "maximized window    hides " + Native.Covers(Rectangle.FromLTRB(-8, -8, 1928, 1040), screen, titled, "App"),
-                    "maximized, no bar   hides " + Native.Covers(Rectangle.FromLTRB(-8, -8, 1928, 1088), screen, titled, "App"),
-                    "small popup         hides " + Native.Covers(new Rectangle(100, 100, 400, 300), screen, 0, "Popup"),
-                    "desktop             hides " + Native.Covers(screen, screen, 0, "WorkerW"),
+                    "borderless game     hides " + Native.Covers(screen, screen, screen, 0, "Game"),
+                    "game with title bit hides " + Native.Covers(screen, screen, screen, titled, "SDL_app"),
+                    "maximized window    hides " + Native.Covers(above, Rectangle.FromLTRB(0, 23, 1920, 1032), screen, titled | maximized, "App"),
+                    "maximized, no bar   hides " + Native.Covers(whole, Rectangle.FromLTRB(0, 23, 1920, 1080), screen, titled | maximized, "App"),
+                    "maximized, own bar  hides " + Native.Covers(whole, screen, screen, titled | maximized, "App"),
+                    "normal big window   hides " + Native.Covers(whole, Rectangle.FromLTRB(0, 23, 1920, 1080), screen, titled, "App"),
+                    "small popup         hides " + Native.Covers(new Rectangle(100, 100, 400, 300), new Rectangle(100, 100, 400, 300), screen, 0, "Popup"),
+                    "desktop             hides " + Native.Covers(screen, screen, screen, 0, "WorkerW"),
                     "in front right now  hides " + Native.FullScreenInFront() });
                 return;
             }
