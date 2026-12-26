@@ -1,0 +1,8 @@
+# Only the files listed here are published.
+*
+!.gitignore
+!ChonkingCursor.cs
+!README.md
+!build.sh
+!build.bat
+!demo.gif
