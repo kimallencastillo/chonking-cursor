@@ -40,3 +40,7 @@ is being pressed; it does not record or store what you type. Your menu choices a
 
 On Windows, run `build.bat`. From WSL, run `bash build.sh`, which also copies the exe to
 `%LOCALAPPDATA%\ChonkingCursor`. Nothing to install: both use the C# compiler built into Windows.
+
+## License
+
+[MIT](LICENSE)
