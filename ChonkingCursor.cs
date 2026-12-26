@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Chonking Cursor")]
 [assembly: System.Reflection.AssemblyProduct("Chonking Cursor")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 namespace ChonkingCursorApp
 {
@@ -75,24 +75,51 @@ namespace ChonkingCursorApp
         }
     }
 
+    enum Pattern { Solid, Points, Bicolor, Calico, Spots, Stripes, Wrinkles }
+    enum Ears { Normal, Small, Folded, Big }
+
     class Coat
     {
-        public string Name; public Color Fur, Dark, Belly;
-        public Coat(string name, int fur, int dark, int belly)
+        public string Name; public Color Fur, Dark, Belly, Eye;
+        public Pattern Pattern; public Ears Ears; public float Fluff; // Extra fur width on long-haired cats.
+        static Color Hex(int rgb) { return Color.FromArgb(unchecked((int)0xFF000000) | rgb); }
+        public Coat(string name, int fur, int dark, int belly, Pattern pattern = Pattern.Solid, int eye = 0xFFD246, Ears ears = Ears.Normal, float fluff = 0)
         {
             Name = name;
-            Fur = Color.FromArgb(unchecked((int)0xFF000000) | fur);
-            Dark = Color.FromArgb(unchecked((int)0xFF000000) | dark);
-            Belly = Color.FromArgb(unchecked((int)0xFF000000) | belly);
+            Fur = Hex(fur); Dark = Hex(dark); Belly = Hex(belly); Eye = Hex(eye);
+            Pattern = pattern; Ears = ears; Fluff = fluff;
         }
+        // The saved setting is a position in this list, so new cats go at the end.
         public static readonly Coat[] All = {
-            new Coat("Orange tabby", 0xF29A38, 0xC96F1C, 0xFFE4BC),
-            new Coat("Black",        0x101012, 0x000000, 0x5C5C66),
-            new Coat("White",        0xF7F5F0, 0xD6D0C6, 0xFFFFFF),
-            new Coat("Gray",         0x9AA3AF, 0x6B7482, 0xD9DEE5),
-            new Coat("Siamese",      0xEADBC2, 0x6A4A3A, 0xF8EEDC),
-            new Coat("Pink",         0xF6A6C1, 0xDB6F95, 0xFFE0EA)
+            new Coat("Orange tabby",      0xF29A38, 0xC96F1C, 0xFFE4BC),
+            new Coat("Black",             0x101012, 0x000000, 0x5C5C66),
+            new Coat("White",             0xF7F5F0, 0xD6D0C6, 0xFFFFFF),
+            new Coat("Gray",              0x9AA3AF, 0x6B7482, 0xD9DEE5),
+            new Coat("Siamese",           0xEADBC2, 0x5A3B2E, 0xF8EEDC, Pattern.Points, 0x58B7F0),
+            new Coat("Pink",              0xF6A6C1, 0xDB6F95, 0xFFE0EA),
+            new Coat("Calico",            0xFBF6EE, 0xCFC3B2, 0xFFFFFF, Pattern.Calico),
+            new Coat("Scottish Fold",     0xCDB597, 0x93795C, 0xF7EEDF, Pattern.Stripes, 0xF0A030, Ears.Folded),
+            new Coat("Sphynx",            0xE8BBAA, 0xB57F70, 0xF6D6CB, Pattern.Wrinkles, 0x8FD0EE, Ears.Big),
+            new Coat("Bengal",            0xE0A045, 0x5B3318, 0xF8DDAA, Pattern.Spots, 0xB4DA5A),
+            new Coat("Persian",           0xF1DAB2, 0xC3A477, 0xFCF1DC, Pattern.Solid, 0xE8862A, Ears.Small, 3.2f),
+            new Coat("British Shorthair", 0x8290A8, 0x56627A, 0xB9C3D4, Pattern.Solid, 0xF59A2C, Ears.Small, 1.8f),
+            new Coat("Orange & white",    0xF29A38, 0xC96F1C, 0xFFF6EC, Pattern.Bicolor),
+            new Coat("Askal (puspin)",    0xB0875C, 0x4F3622, 0xFFF4E4, Pattern.Stripes, 0xC8D850)
         };
+        // The order they are listed in the menu.
+        public static readonly string[] Menu = {
+            "Orange tabby", "Orange & white", "Calico", "Black", "White", "Gray", "Siamese", "British Shorthair",
+            "Persian", "Scottish Fold", "Bengal", "Sphynx", "Askal (puspin)", "Pink"
+        };
+    }
+
+    // Where things are on the cat in one pose, so that markings and ears can follow it.
+    class Rig
+    {
+        public PointF[] Ears;                 // The two ear tips. Null when this shape has no head.
+        public PointF Face, Muzzle, Chest;    // Chest is left empty when there is none.
+        public PointF[] Paws, Tail;           // The tail runs from its base to its tip.
+        public RectangleF Trunk;              // Back and belly. Empty when there is none.
     }
 
     // Draws a solid-shape cat on an 80x64 logical canvas, facing right, feet on y = 60.
@@ -103,6 +130,7 @@ namespace ChonkingCursorApp
 
         public static bool Sticker = true; // White border and soft shadow.
         static int pass;                   // 0 grey rim, 1 white or dark border, 2 the cat itself.
+        static Size canvas;                // Pixel size of the picture being drawn.
         static Color outline;              // Border colour when the white border is off.
         static readonly Color Line = Color.FromArgb(255, 45, 30, 30);
         static readonly Color Pink = Color.FromArgb(255, 240, 130, 150);
@@ -110,6 +138,7 @@ namespace ChonkingCursorApp
         public static Bitmap Render(Pose pose, double t, Coat coat, float scale, bool faceLeft)
         {
             var bmp = new Bitmap((int)(W * scale), (int)(H * scale), PixelFormat.Format32bppPArgb);
+            canvas = bmp.Size;
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -166,7 +195,43 @@ namespace ChonkingCursorApp
             readonly List<GraphicsPath> parts = new List<GraphicsPath>();
             readonly List<float> widths = new List<float>(); // 0 = filled shape, otherwise a thick stroke.
 
+            readonly Coat coat;
+            readonly Rig rig;
+
+            public Silhouette(Coat coat, Rig rig)
+            {
+                this.coat = coat;
+                this.rig = rig;
+                // Long-haired cats get a plume of a tail.
+                if (coat.Fluff > 2 && rig.Tail != null)
+                {
+                    var plume = new PointF[rig.Tail.Length - 1];
+                    Array.Copy(rig.Tail, 1, plume, 0, plume.Length);
+                    var last = plume[plume.Length - 1];
+                    var before = rig.Tail[rig.Tail.Length - 2];
+                    plume[plume.Length - 1] = Between(last, before, (float)Math.Min(1, 4 / Distance(last, before)));
+                    Stroke(8.5f, plume);
+                }
+            }
+
             void Add(GraphicsPath path, float width) { parts.Add(path); widths.Add(width); }
+
+            // Moves the outline around each ear tip: folded and small ears come down, big ones grow out.
+            PointF[] Shaped(PointF[] pts)
+            {
+                if (coat.Ears == Ears.Normal || rig.Ears == null) return pts;
+                var result = (PointF[])pts.Clone();
+                for (int i = 0; i < result.Length; i++)
+                    foreach (var tip in rig.Ears)
+                    {
+                        double d = Distance(pts[i], tip), weight = d < 3.5 ? 1 : (8 - d) / 4.5;
+                        if (weight <= 0) continue;
+                        var move = EarShift(coat, rig, tip);
+                        result[i].X += move.X * (float)weight;
+                        result[i].Y += move.Y * (float)weight;
+                    }
+                return result;
+            }
 
             public void Oval(float x, float y, float w, float h)
             {
@@ -186,7 +251,7 @@ namespace ChonkingCursorApp
             public void Shape(params PointF[] pts)
             {
                 var path = new GraphicsPath();
-                path.AddBeziers(pts);
+                path.AddBeziers(Shaped(pts));
                 path.CloseFigure();
                 Add(path, 0);
             }
@@ -194,7 +259,7 @@ namespace ChonkingCursorApp
             public void Contour(params PointF[][] runs)
             {
                 var path = new GraphicsPath(FillMode.Winding);
-                foreach (var run in runs) path.AddCurve(run, 0.45f);
+                foreach (var run in runs) path.AddCurve(Shaped(run), 0.45f);
                 path.CloseFigure();
                 Add(path, 0);
             }
@@ -230,24 +295,54 @@ namespace ChonkingCursorApp
                     }
             }
 
-            public void Fill(Graphics g, Color fill)
+            void Fill(Graphics g, Brush brush)
             {
                 for (int i = 0; i < parts.Count; i++)
                 {
-                    if (widths[i] == 0) using (var b = new SolidBrush(fill)) g.FillPath(b, parts[i]);
-                    else using (var p = new Pen(fill, widths[i]))
+                    if (widths[i] == 0) g.FillPath(brush, parts[i]);
+                    float width = widths[i] + coat.Fluff;
+                    if (width > 0)
+                        using (var p = new Pen(brush, width))
+                        {
+                            p.StartCap = p.EndCap = LineCap.Round;
+                            p.LineJoin = LineJoin.Round;
+                            g.DrawPath(p, parts[i]);
+                        }
+                }
+            }
+
+            // Markings are painted on their own sheet and then used as the paint for the shape,
+            // so they stop smoothly at its edge.
+            void Mark(Graphics g)
+            {
+                using (var sheet = new Bitmap(canvas.Width, canvas.Height, PixelFormat.Format32bppPArgb))
+                {
+                    using (var paint = Graphics.FromImage(sheet))
+                    using (var world = g.Transform)
                     {
-                        p.StartCap = p.EndCap = LineCap.Round;
-                        g.DrawPath(p, parts[i]);
+                        paint.SmoothingMode = SmoothingMode.AntiAlias;
+                        paint.Transform = world;
+                        Markings(paint, coat, rig);
+                    }
+                    using (var brush = new TextureBrush(sheet))
+                    using (var back = g.Transform)
+                    {
+                        back.Invert();
+                        brush.Transform = back;
+                        Fill(g, brush);
                     }
                 }
             }
 
             public void Draw(Graphics g, Color fill, Color edge)
             {
-                if (pass == 0) { if (Sticker) Outline(g, Color.FromArgb(255, 216, 216, 212), 4.9f); }
-                else if (pass == 1) Outline(g, Sticker ? Color.FromArgb(255, 250, 250, 246) : outline, Sticker ? 4.2f : 2.2f);
-                else Fill(g, fill);
+                if (pass == 0) { if (Sticker) Outline(g, Color.FromArgb(255, 216, 216, 212), 4.9f + coat.Fluff); }
+                else if (pass == 1) Outline(g, Sticker ? Color.FromArgb(255, 250, 250, 246) : outline, (Sticker ? 4.2f : 2.2f) + coat.Fluff);
+                else
+                {
+                    using (var brush = new SolidBrush(fill)) Fill(g, brush);
+                    if (coat.Pattern != Pattern.Solid || coat.Ears == Ears.Folded || coat.Fluff > 0) Mark(g);
+                }
             }
 
             public void Dispose() { foreach (var part in parts) part.Dispose(); }
@@ -256,6 +351,203 @@ namespace ChonkingCursorApp
         static Color Edge(Coat c)
         {
             return Color.FromArgb(255, c.Dark.R * 3 / 4, c.Dark.G * 3 / 4, c.Dark.B * 3 / 4);
+        }
+
+        static double Distance(PointF a, PointF b) { return Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)); }
+
+        static PointF Between(PointF a, PointF b, float k) { return new PointF(a.X + (b.X - a.X) * k, a.Y + (b.Y - a.Y) * k); }
+
+        static PointF EarShift(Coat c, Rig rig, PointF tip)
+        {
+            if (c.Ears == Ears.Folded) return new PointF(0, 4.5f);
+            if (c.Ears == Ears.Small) return new PointF(0, 2.4f);
+            if (c.Ears != Ears.Big) return PointF.Empty;
+            float away = (float)(4.5 / Distance(tip, rig.Face));
+            return new PointF((tip.X - rig.Face.X) * away, (tip.Y - rig.Face.Y) * away);
+        }
+
+        // The middle of a paw on a limb that ends at (bx, by).
+        static PointF PawAt(float ax, float ay, float bx, float by) { return Between(P(bx, by), P(ax, ay), (float)(4 / Distance(P(ax, ay), P(bx, by)))); }
+
+        static Rig HeadRig(float x, float y)
+        {
+            return new Rig { Ears = new[] { P(x - 8.8, y - 18), P(x + 8.8, y - 19) }, Face = P(x, y + 1), Muzzle = P(x, y + 9) };
+        }
+
+        static void Spot(Graphics g, Color color, PointF at, float rx, float ry)
+        {
+            using (var b = new SolidBrush(color)) g.FillEllipse(b, at.X - rx, at.Y - ry, rx * 2, ry * 2);
+        }
+
+        static void Streak(Graphics g, Color color, float width, params PointF[] pts)
+        {
+            using (var p = new Pen(color, width))
+            {
+                p.StartCap = p.EndCap = LineCap.Round;
+                g.DrawCurve(p, pts);
+            }
+        }
+
+        static PointF In(RectangleF r, float u, float v) { return new PointF(r.X + r.Width * u, r.Y + r.Height * v); }
+
+        // An uneven blob, for patches of colour.
+        static void Patch(Graphics g, Color color, PointF at, float rx, float ry)
+        {
+            float[] uneven = { 1.05f, 1.15f, 1.05f, 0.85f, 0.9f, 1.1f, 0.95f, 0.85f };
+            var pts = new PointF[uneven.Length];
+            for (int i = 0; i < pts.Length; i++)
+            {
+                double a = i * 2 * Math.PI / pts.Length;
+                pts[i] = P(at.X + Math.Cos(a) * rx * uneven[i], at.Y + Math.Sin(a) * ry * uneven[i]);
+            }
+            using (var b = new SolidBrush(color)) g.FillClosedCurve(b, pts, FillMode.Winding, 0.5f);
+        }
+
+        // Colour that fades out towards its edge.
+        static void Smudge(Graphics g, Color color, PointF at, float rx, float ry)
+        {
+            using (var oval = new GraphicsPath())
+            {
+                oval.AddEllipse(at.X - rx, at.Y - ry, rx * 2, ry * 2);
+                using (var b = new PathGradientBrush(oval))
+                {
+                    b.CenterColor = color;
+                    b.SurroundColors = new[] { Color.FromArgb(0, color) };
+                    b.FocusScales = new PointF(0.55f, 0.55f);
+                    g.FillPath(b, oval);
+                }
+            }
+        }
+
+        // A pale muzzle that runs smoothly down into the chest.
+        static void Bib(Graphics g, Color color, Rig r, float size)
+        {
+            if (r.Ears == null) return;
+            PointF m = r.Muzzle, c = r.Chest;
+            if (c.IsEmpty) { Spot(g, color, m, size, size * 0.7f); return; }
+            using (var b = new SolidBrush(color))
+                g.FillClosedCurve(b, new[] { P(m.X, m.Y - size * 0.6), P(m.X + size, m.Y - 1), P(c.X + size, c.Y), P(c.X + 2, c.Y + size),
+                                             P(c.X - size * 0.8, c.Y + 2), P(m.X - size, m.Y + 1) }, FillMode.Winding, 0.5f);
+        }
+
+        // Bars across the tail.
+        static void Rings(Graphics g, Color color, PointF[] tail)
+        {
+            for (int i = 1; i < tail.Length; i++)
+            {
+                PointF at = Between(tail[i - 1], tail[i], 0.6f);
+                float length = (float)Distance(tail[i - 1], tail[i]);
+                float ux = (tail[i].X - tail[i - 1].X) / length, uy = (tail[i].Y - tail[i - 1].Y) / length;
+                Streak(g, color, 3, P(at.X - uy * 8, at.Y + ux * 8), P(at.X + uy * 8, at.Y - ux * 8));
+            }
+        }
+
+        static void Markings(Graphics g, Coat c, Rig r)
+        {
+            bool head = r.Ears != null, body = !r.Trunk.IsEmpty, chest = !r.Chest.IsEmpty;
+            PointF mid = head ? Between(r.Ears[0], r.Ears[1], 0.5f) : PointF.Empty;
+            PointF brow = head ? Between(mid, r.Face, 0.45f) : PointF.Empty;
+            // Sideways and downwards on the head, whichever way it is turned.
+            float wide = head ? (float)Distance(r.Ears[0], r.Ears[1]) : 1;
+            PointF side = head ? new PointF((r.Ears[1].X - r.Ears[0].X) / wide, (r.Ears[1].Y - r.Ears[0].Y) / wide) : PointF.Empty;
+            Func<float, float, PointF> onBrow = (across, down) => P(brow.X + side.X * across - side.Y * down, brow.Y + side.Y * across + side.X * down);
+
+            if (c.Pattern == Pattern.Points)
+            {
+                if (r.Tail != null) Streak(g, c.Dark, 14, r.Tail);
+                if (head)
+                {
+                    Smudge(g, c.Dark, Between(r.Face, r.Muzzle, 0.45f), 13.5f, 12.5f);
+                    foreach (var ear in r.Ears) Smudge(g, c.Dark, Between(ear, r.Face, 0.14f), 9.5f, 9.5f);
+                }
+                if (r.Paws != null) foreach (var paw in r.Paws) Smudge(g, c.Dark, paw, 9, 8);
+            }
+            else if (c.Pattern == Pattern.Bicolor)
+            {
+                if (body) Spot(g, c.Belly, In(r.Trunk, 0.6f, 1), r.Trunk.Width * 0.36f, r.Trunk.Height * 0.3f);
+                Bib(g, c.Belly, r, 10);
+                if (r.Paws != null) foreach (var paw in r.Paws) Spot(g, c.Belly, paw, 7.5f, 7);
+                if (r.Tail != null) Spot(g, c.Belly, r.Tail[r.Tail.Length - 1], 7.5f, 7.5f);
+            }
+            else if (c.Pattern == Pattern.Calico)
+            {
+                Color orange = Color.FromArgb(255, 240, 148, 50), black = Color.FromArgb(255, 52, 42, 40);
+                if (body)
+                {
+                    Patch(g, orange, In(r.Trunk, 0.17f, 0.2f), r.Trunk.Width * 0.22f, r.Trunk.Height * 0.42f);
+                    Patch(g, black, In(r.Trunk, 0.52f, 0.04f), r.Trunk.Width * 0.18f, r.Trunk.Height * 0.36f);
+                    Patch(g, orange, In(r.Trunk, 0.6f, 0.68f), r.Trunk.Width * 0.12f, r.Trunk.Height * 0.22f);
+                }
+                if (r.Tail != null)
+                {
+                    Streak(g, black, 14, r.Tail);
+                    Spot(g, orange, r.Tail[1], 8, 8);
+                }
+                if (head)
+                {
+                    Patch(g, black, Between(r.Ears[0], r.Face, 0.18f), 9, 9);
+                    Patch(g, orange, Between(r.Ears[1], r.Face, 0.18f), 9, 9);
+                }
+            }
+            else if (c.Pattern == Pattern.Stripes || c.Pattern == Pattern.Spots)
+            {
+                if (r.Tail != null) Rings(g, c.Dark, r.Tail);
+                if (body && c.Pattern == Pattern.Stripes)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float u = 0.12f + 0.2f * i;
+                        Streak(g, c.Dark, 3, In(r.Trunk, u, -0.2f), In(r.Trunk, u + 0.07f, 0.22f), In(r.Trunk, u + 0.05f, 0.52f));
+                    }
+                if (body && c.Pattern == Pattern.Spots)
+                    foreach (var at in new[] { P(0.12, 0.25), P(0.3, 0.12), P(0.5, 0.22), P(0.7, 0.1), P(0.22, 0.52), P(0.42, 0.48), P(0.62, 0.55), P(0.1, 0.72), P(0.34, 0.78), P(0.8, 0.4) })
+                    {
+                        PointF spot = In(r.Trunk, at.X, at.Y);
+                        Spot(g, c.Dark, spot, 2.9f, 2.4f);
+                        Spot(g, Color.FromArgb(255, 186, 114, 40), P(spot.X + 0.5, spot.Y + 0.3), 1.3f, 1.1f);
+                    }
+                if (head && c.Ears != Ears.Folded)
+                    for (int i = -1; i <= 1; i++)
+                        Streak(g, c.Dark, 1.8f, onBrow(i * 3.6f, i == 0 ? -7 : -5), onBrow(i * 2.8f, 0));
+                // A pale muzzle for them all; the askal also has a white bib and socks.
+                Bib(g, c.Belly, r, 8.5f);
+                if (r.Paws != null && c.Name.StartsWith("Askal")) foreach (var paw in r.Paws) Spot(g, c.Belly, paw, 7, 6);
+            }
+            else if (c.Pattern == Pattern.Wrinkles)
+            {
+                var fold = Color.FromArgb(200, c.Dark);
+                var pink = Color.FromArgb(255, 240, 138, 148);
+                if (head)
+                {
+                    foreach (var ear in r.Ears)
+                    {
+                        PointF tip = P(ear.X + EarShift(c, r, ear).X, ear.Y + EarShift(c, r, ear).Y);
+                        Streak(g, pink, 4.2f, Between(tip, r.Face, 0.14f), Between(tip, r.Face, 0.34f));
+                    }
+                    for (int i = 0; i < 3; i++)
+                        Streak(g, fold, 0.9f, onBrow(-4 + i, -4 + i * 2.6f), onBrow(0, -5 + i * 2.6f), onBrow(4 - i, -4 + i * 2.6f));
+                }
+                if (body)
+                {
+                    Streak(g, fold, 0.9f, In(r.Trunk, 0.2f, 0.3f), In(r.Trunk, 0.28f, 0.55f), In(r.Trunk, 0.23f, 0.75f));
+                    Streak(g, fold, 0.9f, In(r.Trunk, 0.32f, 0.35f), In(r.Trunk, 0.38f, 0.55f), In(r.Trunk, 0.34f, 0.68f));
+                }
+                if (chest)
+                    for (int i = 0; i < 2; i++)
+                        Streak(g, fold, 0.9f, P(r.Chest.X - 5, r.Chest.Y - 4 + i * 4), P(r.Chest.X, r.Chest.Y - 2 + i * 4), P(r.Chest.X + 5, r.Chest.Y - 4 + i * 4));
+            }
+
+            // A paler ruff for the long-haired cats.
+            if (c.Fluff > 2) Bib(g, c.Belly, r, 9.5f);
+            if (c.Fluff > 0 && c.Fluff <= 2 && head) Smudge(g, Color.FromArgb(170, c.Belly), r.Muzzle, 9, 6.5f);
+
+            // The flap of a folded ear, tipped forward over the top of the head.
+            if (c.Ears == Ears.Folded && head)
+                foreach (var ear in r.Ears)
+                {
+                    PointF top = P(ear.X, ear.Y + 6);
+                    var flap = new[] { P(top.X - 6, top.Y + 0.5), P(top.X, top.Y - 2), P(top.X + 6, top.Y + 0.5), P(top.X + 2, top.Y + 6.5) };
+                    using (var b = new SolidBrush(c.Dark)) g.FillClosedCurve(b, flap, FillMode.Winding, 0.35f);
+                }
         }
 
         // The pair of eyes for a face centred on (x, y).
@@ -282,7 +574,18 @@ namespace ChonkingCursorApp
             double phase = t * 11;
             float bob = (float)Math.Abs(Math.Sin(phase)) * 1.2f;
             float wag = (float)Math.Sin(t * 5) * 2;
-            using (var cat = new Silhouette())
+            var rig = new Rig
+            {
+                Ears = new[] { P(51.3, 8.3 - bob), P(66.2, 11.2 - bob) }, Face = P(64, 30 - bob), Muzzle = P(68, 39 - bob), Chest = P(62, 49 - bob),
+                Tail = new[] { P(19, 44), P(12.5, 35), P(12 + wag * 0.6, 27), P(13.5 + wag, 22.5) },
+                Trunk = new RectangleF(15, 29 - bob, 48, 25), Paws = new PointF[2]
+            };
+            for (int i = 0; i < 2; i++)
+            {
+                double step = phase + i * Math.PI;
+                rig.Paws[i] = P((i == 0 ? 25 : 52) + Math.Sin(step) * 3, 58 - Math.Max(0, Math.Cos(step)) * 3);
+            }
+            using (var cat = new Silhouette(c, rig))
             {
                 for (int i = 0; i < 2; i++)
                 {
@@ -310,14 +613,37 @@ namespace ChonkingCursorApp
         static void Running(Graphics g, double t, Coat c)
         {
             double phase = t * 11;
-            using (var far = new Silhouette())
-            using (var near = new Silhouette())
             {
                 double cycle = Math.Sin(phase);
                 float e = (float)(cycle + 1) / 2; // 1 = stretched out, 0 = gathered.
                 float lift = (float)Math.Max(0, cycle) * 4;
                 float rump = 28 - 8 * e, chest = 48 + 5 * e, arch = (1 - e) * 7;
                 float wag = (float)Math.Sin(phase + 1.5) * 3;
+
+                float x = chest - 1, y = 33 - lift;
+                var rig = new Rig
+                {
+                    Ears = new[] { P(x - 14.5, y - 13), P(x - 4, y - 18.5) }, Face = P(x + 5, y), Muzzle = P(x + 11, y + 4), Chest = P(chest, 47 - lift),
+                    Tail = new[] { P(rump + 2, 42 - lift), P(rump - 7, 37 - lift + wag), P(rump - 15, 35 - lift - wag) },
+                    Trunk = new RectangleF(rump - 4, 32 - lift - arch / 2, chest - rump + 8, 22), Paws = new PointF[2]
+                };
+                var farRig = new Rig { Paws = new PointF[2] };
+                // Both pairs of legs: hip or shoulder, then the tip of the paw.
+                var reach = new PointF[2][];
+                for (int i = 0; i < 2; i++)
+                {
+                    // The far pair of legs trails the near pair a little.
+                    float f = (float)(Math.Sin(phase - (i == 0 ? 0.6 : 0)) + 1) / 2;
+                    float shift = i == 0 ? 3 : 0;
+                    reach[i] = new[] { P(rump + 5 + shift, 45 - lift), P(rump + 13 - 25 * f + shift, 58 - lift - 4 * f),
+                                       P(chest - 4 - shift, 44 - lift), P(chest - 9 + 22 * f - shift, 58 - lift - 6 * f) };
+                    var paws = i == 0 ? farRig.Paws : rig.Paws;
+                    for (int leg = 0; leg < 2; leg++)
+                        paws[leg] = PawAt(reach[i][leg * 2].X, reach[i][leg * 2].Y, reach[i][leg * 2 + 1].X, reach[i][leg * 2 + 1].Y);
+                }
+                using (var far = new Silhouette(c, farRig))
+                using (var near = new Silhouette(c, rig))
+                {
 
                 near.Oval(rump - 4, 32 - lift - arch / 2, chest - rump + 8, 22);
                 near.Stroke(9.5f, P(rump + 2, 42 - lift), P(rump - 7, 37 - lift + wag), P(rump - 15, 35 - lift - wag));
@@ -327,15 +653,10 @@ namespace ChonkingCursorApp
                            P(rump - 3, 51 - lift), P(rump - 4, 43 - lift), P(rump, 40 - lift));
                 for (int i = 0; i < 2; i++)
                 {
-                    // The far pair of legs trails the near pair a little.
-                    float f = (float)(Math.Sin(phase - (i == 0 ? 0.6 : 0)) + 1) / 2;
                     var legs = i == 0 ? far : near;
-                    float shift = i == 0 ? 3 : 0;
-                    legs.Limb(rump + 5 + shift, 45 - lift, rump + 13 - 25 * f + shift, 58 - lift - 4 * f);
-                    legs.Limb(chest - 4 - shift, 44 - lift, chest - 9 + 22 * f - shift, 58 - lift - 6 * f);
+                    for (int leg = 0; leg < 4; leg += 2) legs.Limb(reach[i][leg].X, reach[i][leg].Y, reach[i][leg + 1].X, reach[i][leg + 1].Y);
                 }
                 // Head low and forward, ears swept back.
-                float x = chest - 1, y = 33 - lift;
                 near.Oval(x - 11, y - 11, 25, 23);
                 near.Oval(x + 3, y - 1, 12, 9);
                 near.Shape(P(x - 8, y + 1), P(x - 10, y - 4), P(x - 16, y - 12), P(x - 15, y - 14),
@@ -346,10 +667,13 @@ namespace ChonkingCursorApp
                            P(x + 5, y - 5), P(x + 1, y - 6), P(x - 2, y - 7));
                 far.Draw(g, c.Fur, Edge(c));
                 near.Draw(g, c.Fur, Edge(c));
+                }
             }
             double p2 = Math.Sin(t * 11);
             Ring(g, c, 48 + 5 * (float)(p2 + 1) / 2 + 5, 32 - (float)Math.Max(0, p2) * 4, 3.4f, 5.2f, false);
         }
+
+        static bool DarkFace(Coat c) { return c.Fur.GetBrightness() < 0.35f || c.Pattern == Pattern.Points; }
 
         static float Mix(float from, float to, float k) { return from + (to - from) * k; }
 
@@ -357,13 +681,13 @@ namespace ChonkingCursorApp
         static void Ring(Graphics g, Coat c, float x, float y, float w, float h, bool closed)
         {
             if (pass != 2) return;
-            var gold = Color.FromArgb(255, 255, 210, 70);
+            var gold = c.Eye;
             var ink = Color.FromArgb(255, 45, 26, 18);
             w *= 1.25f;
             h *= 1.2f;
             if (closed)
             {
-                using (var p = new Pen(c.Fur.GetBrightness() < 0.35f ? gold : ink, 1.4f))
+                using (var p = new Pen(DarkFace(c) ? (c.Pattern == Pattern.Points ? c.Belly : gold) : ink, 1.4f))
                 {
                     p.StartCap = p.EndCap = LineCap.Round;
                     g.DrawArc(p, x - w / 2, y - h / 4, w, h / 2, 15, 150);
@@ -380,7 +704,13 @@ namespace ChonkingCursorApp
         static void Standing(Graphics g, double t, Coat c)
         {
             float wag = (float)Math.Sin(t * 3) * 2.2f;
-            using (var cat = new Silhouette())
+            var rig = new Rig
+            {
+                Ears = new[] { P(48.5, 9.7), P(62.5, 9.3) }, Face = P(61, 30), Muzzle = P(64, 39), Chest = P(59, 49),
+                Paws = new[] { P(58, 59), P(31, 59) }, Trunk = new RectangleF(16, 31, 45, 27),
+                Tail = new[] { P(19, 49), P(12, 39), P(11 + wag * 0.6, 31), P(12 + wag, 26.5) }
+            };
+            using (var cat = new Silhouette(c, rig))
             {
                 cat.Contour(
                     // Rounded ear on the face side, down the chubby cheek and chest to the front paw.
@@ -413,7 +743,13 @@ namespace ChonkingCursorApp
             var tip = P(Mix(69, 77, k), Mix(33, 54.5f + flick, k));
             var round = P(Mix(72, 78, k), Mix(36, 58.5f + flick, k));
             var under = P(Mix(68, 72, k), Mix(46, 61.5f, k));
-            using (var cat = new Silhouette())
+            var rig = new Rig
+            {
+                Ears = new[] { P(29.3, 10), P(51.5, 9.2) }, Face = P(39.5, 29), Muzzle = P(39, 38), Chest = P(42, 49),
+                Paws = new[] { P(34, 59.5), P(48, 59.5) }, Trunk = new RectangleF(21, 40, 40, 22),
+                Tail = new[] { Between(upper, under, 0.5f), Between(bend, Between(under, round, 0.5f), 0.5f), Between(tip, round, 0.5f) }
+            };
+            using (var cat = new Silhouette(c, rig))
             {
                 cat.Contour(
                     // Right ear, chubby cheek, the round haunch, then the top of the tail.
@@ -467,7 +803,13 @@ namespace ChonkingCursorApp
             float wag = (float)Math.Sin(t * 12) * 2;
             bool down = t >= 0.13;
             float squash = down && t < 0.22 ? 1.5f : 0;
-            using (var cat = new Silhouette())
+            var rig = new Rig
+            {
+                Ears = new[] { P(49.5, 14.2 + squash), P(64.5, 16.6 + squash) }, Face = P(63, 33 + squash), Muzzle = P(66, 42 + squash), Chest = P(59, 50),
+                Paws = new[] { P(52, 58), P(29, 59) }, Trunk = new RectangleF(16, 30, 43, 28),
+                Tail = new[] { P(19, 40), P(12, 32), P(11 + wag * 0.6, 23), P(13.5 + wag, 15.5) }
+            };
+            using (var cat = new Silhouette(c, rig))
             {
                 cat.Leg(48, 47, 51, 57);
                 float y = squash;
@@ -482,11 +824,10 @@ namespace ChonkingCursorApp
                 cat.Draw(g, c.Fur, Color.Transparent);
             }
             // The smacking paw: wound up high, swung over, then flat on the pointer.
-            using (var arm = new Silhouette())
+            PointF from = down ? P(49, 53) : P(54, 49), to = t < 0.09 ? P(77, 24) : !down ? P(79, 42) : P(78, 56.5 + squash * 0.3);
+            using (var arm = new Silhouette(c, new Rig { Paws = new[] { PawAt(from.X, from.Y, to.X, to.Y) } }))
             {
-                if (t < 0.09) arm.Limb(54, 49, 77, 24);
-                else if (!down) arm.Limb(54, 49, 79, 42);
-                else arm.Limb(49, 53, 78, 56.5f + squash * 0.3f);
+                arm.Limb(from.X, from.Y, to.X, to.Y);
                 // Outlined only against the background, so there is no line across her chest.
                 arm.Draw(g, c.Fur, Color.Transparent);
             }
@@ -525,7 +866,12 @@ namespace ChonkingCursorApp
         static void Dizzy(Graphics g, double t, Coat c)
         {
             float w = (float)Math.Sin(t * 7) * 2;
-            using (var cat = new Silhouette())
+            var rig = new Rig
+            {
+                Paws = new[] { PawAt(23, 53, 11 + w, 38), PawAt(29, 51, 24 - w, 30), PawAt(36, 50, 39 + w, 28), PawAt(45, 52, 55 - w, 37) },
+                Tail = new[] { P(20, 55), P(11, 57), P(6, 53 + w) }, Trunk = new RectangleF(14, 39, 43, 23)
+            };
+            using (var cat = new Silhouette(c, rig))
             {
                 cat.Stroke(6, P(20, 55), P(11, 57), P(6, 53 + w));
                 cat.Limb(23, 53, 11 + w, 38);
@@ -539,14 +885,14 @@ namespace ChonkingCursorApp
             var state = g.Save();
             g.TranslateTransform(54, 46);
             g.RotateTransform(98 + w);
-            using (var head = new Silhouette())
+            using (var head = new Silhouette(c, HeadRig(0, 0)))
             {
                 HeadContour(head, 0, 0);
                 head.Draw(g, c.Fur, Color.Transparent);
             }
             if (pass == 2)
             {
-                var ink = c.Fur.GetBrightness() < 0.35f ? Color.FromArgb(255, 255, 210, 70) : Color.FromArgb(255, 45, 26, 18);
+                var ink = DarkFace(c) ? (c.Pattern == Pattern.Points ? c.Belly : c.Eye) : Color.FromArgb(255, 45, 26, 18);
                 Spiral(g, ink, -5.5f, 2, t * 9);
                 Spiral(g, ink, 5.5f, 2, t * 9 + 2);
             }
@@ -564,8 +910,13 @@ namespace ChonkingCursorApp
         {
             float k = (float)Math.Min(1, t / 0.7);
             float y = Mix(33, 47, k);
-            using (var body = new Silhouette())
-            using (var head = new Silhouette())
+            var rig = new Rig
+            {
+                Tail = new[] { P(22, 52), P(13, 56), P(24, 59), P(Mix(30, 40, k), 59) },
+                Trunk = new RectangleF(Mix(20, 13, k), Mix(33, 36, k), Mix(36, 46, k), Mix(27, 24, k))
+            };
+            using (var body = new Silhouette(c, rig))
+            using (var head = new Silhouette(c, HeadRig(46, y)))
             {
                 body.Stroke(6.5f, P(22, 52), P(13, 56), P(24, 59), P(Mix(30, 40, k), 59));
                 body.Oval(Mix(20, 13, k), Mix(33, 36, k), Mix(36, 46, k), Mix(27, 24, k));
@@ -583,17 +934,17 @@ namespace ChonkingCursorApp
         static void Sleeping(Graphics g, double t, Coat c)
         {
             float breathe = (float)Math.Sin(t * 2) * 1.2f;
-            using (var cat = new Silhouette())
+            using (var cat = new Silhouette(c, new Rig { Trunk = new RectangleF(13, 35 - breathe, 46, 25 + breathe) }))
             {
                 cat.Oval(13, 35 - breathe, 46, 25 + breathe);
                 cat.Draw(g, c.Fur, Edge(c));
             }
-            using (var head = new Silhouette())
+            using (var head = new Silhouette(c, HeadRig(46, 48 - breathe * 0.4f)))
             {
                 HeadContour(head, 46, 48 - breathe * 0.4f);
                 head.Draw(g, c.Fur, Edge(c));
             }
-            using (var tail = new Silhouette())
+            using (var tail = new Silhouette(c, new Rig { Tail = new[] { P(15, 50), P(21, 58), P(38, 59) } }))
             {
                 tail.Stroke(6, P(15, 50), P(21, 58), P(38, 59));
                 tail.Draw(g, c.Fur, Edge(c));
@@ -609,7 +960,11 @@ namespace ChonkingCursorApp
             g.RotateTransform((float)(t * 400 % 360));
             g.ScaleTransform(0.7f, 0.7f);
             g.TranslateTransform(-40, -41);
-            using (var cat = new Silhouette())
+            var rig = HeadRig(40, 36);
+            rig.Tail = new[] { P(30, 50), P(18, 45), P(20, 31) };
+            rig.Trunk = new RectangleF(22, 25, 36, 34);
+            rig.Paws = new[] { P(32.5, 57), P(48.5, 57) };
+            using (var cat = new Silhouette(c, rig))
             {
                 cat.Stroke(7, P(30, 50), P(18, 45), P(20, 31));
                 cat.Oval(22, 25, 36, 34);
@@ -925,11 +1280,12 @@ namespace ChonkingCursorApp
         void BuildMenu()
         {
             var menu = new ContextMenuStrip();
-            var colors = new ToolStripMenuItem("Colour");
-            for (int i = 0; i < Coat.All.Length; i++)
+            var colors = new ToolStripMenuItem("Cat theme");
+            foreach (var name in Coat.Menu)
             {
-                int index = i;
-                var item = new ToolStripMenuItem(Coat.All[i].Name) { Checked = settings.Coat == i };
+                int index = Array.FindIndex(Coat.All, coat => coat.Name == name);
+                // A single & in a menu would underline the next letter.
+                var item = new ToolStripMenuItem(name.Replace("&", "&&")) { Checked = settings.Coat == index };
                 item.Click += delegate { settings.Coat = index; Changed(); };
                 colors.DropDownItems.Add(item);
             }

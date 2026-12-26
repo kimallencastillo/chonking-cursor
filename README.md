@@ -18,9 +18,12 @@ Needs Windows with .NET Framework 4, which Windows 10 and 11 already include.
 
 ## Use
 
-Right-click the catnip icon in the system tray (it may be under the `^` arrow) to change colour, size,
+Right-click the catnip icon in the system tray (it may be under the `^` arrow) to change the cat theme, size,
 sounds (off by default), the catnip pointer, the white border, hide during full screen,
 see-through while typing, meow, roll, pause, or quit.
+
+**Cat themes:** Orange tabby, Orange & white, Calico, Black, White, Gray, Siamese, British Shorthair,
+Persian, Scottish Fold, Bengal, Sphynx, Askal (puspin) and Pink.
 
 - **Typing:** the cat turns see-through so you can read your text. Move the mouse and it turns solid again.
 - **Full screen:** during a full-screen game, video or slideshow the cat hides and the normal pointer comes back.
