@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Chonking Cursor")]
 [assembly: System.Reflection.AssemblyProduct("Chonking Cursor")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
 namespace ChonkingCursorApp
 {
@@ -1078,6 +1078,7 @@ namespace ChonkingCursorApp
         [StructLayout(LayoutKind.Sequential)] public struct ICONINFO { public bool fIcon; public int xHotspot, yHotspot; public IntPtr hbmMask, hbmColor; }
 
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int processId);
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -1163,6 +1164,9 @@ namespace ChonkingCursorApp
     {
         public int Coat = 0; public float Size = 1.5f; public bool Sound = false, Catnip = true, Border = true, HideFullScreen = true, FadeTyping = true;
 
+        public static readonly string[] SizeNames = { "Small", "Medium", "Large", "Huge" };
+        public static readonly float[] SizeValues = { 1f, 1.5f, 2f, 3f };
+
         static string FilePath
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChonkingCursor", "settings.txt"); }
@@ -1227,6 +1231,241 @@ namespace ChonkingCursorApp
         public static void Play() { Player.Stream.Position = 0; Player.Play(); }
     }
 
+    // A flat rounded button to match the manager window, filled in when it is the chosen one.
+    class Chip : Button
+    {
+        public bool Chosen;
+        protected bool Hover;
+
+        public Chip()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { Hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { Hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+        // The rounded background and, for keyboard users, the focus ring.
+        protected void Back(Graphics g, Color fill, Color rim, float rimWidth, float corner)
+        {
+            g.Clear(ManagerForm.Paper);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = ManagerForm.Rounded(new RectangleF(rimWidth / 2, rimWidth / 2, Width - rimWidth - 1, Height - rimWidth - 1), corner))
+            using (var b = new SolidBrush(fill))
+            using (var p = new Pen(rim, rimWidth))
+            {
+                g.FillPath(b, path);
+                g.DrawPath(p, path);
+            }
+            if (Focused && ShowFocusCues)
+                using (var path = ManagerForm.Rounded(new RectangleF(4, 4, Width - 9, Height - 9), corner * 0.7f))
+                using (var p = new Pen(ManagerForm.Ink) { DashStyle = DashStyle.Dot })
+                    g.DrawPath(p, path);
+        }
+
+        protected void Caption(Graphics g, Color color, RectangleF area)
+        {
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            using (var b = new SolidBrush(color))
+            using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+                g.DrawString(Text, Font, b, area, format);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var fill = Chosen ? ManagerForm.Orange : Hover && Enabled ? ManagerForm.Warm : Color.White;
+            Back(e.Graphics, fill, Chosen ? ManagerForm.Orange : ManagerForm.Rim, 1.5f, Height * 0.3f);
+            Caption(e.Graphics, !Enabled ? Color.Silver : Chosen ? Color.White : ManagerForm.Ink, new RectangleF(0, 0, Width, Height));
+        }
+    }
+
+    // A picture of one cat theme, with its name underneath.
+    class ThemeCard : Chip
+    {
+        public int Index; // Position in Coat.All.
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var fill = Chosen ? ManagerForm.Warm : Hover ? Color.FromArgb(226, 235, 243) : ManagerForm.Sky;
+            Back(g, fill, Chosen ? ManagerForm.Orange : fill, 3, Width * 0.14f);
+            float k = Width / 104f;
+            // The sitting cat is a little right of the middle of its canvas.
+            using (var cat = CatArt.Render(Pose.Sit, 0.8, Coat.All[Index], 1.1f * k, false))
+                g.DrawImage(cat, -6 * k, 5 * k, cat.Width, cat.Height);
+            Caption(g, ManagerForm.Ink, new RectangleF(0, Height - 26 * k, Width, 22 * k));
+        }
+    }
+
+    class Stage : Panel
+    {
+        public Stage() { DoubleBuffered = true; }
+    }
+
+    // The window for choosing a cat and changing the settings.
+    class ManagerForm : Form
+    {
+        public static readonly Color Paper = Color.FromArgb(255, 248, 239), Sky = Color.FromArgb(236, 241, 247), Orange = Color.FromArgb(242, 154, 56),
+                                     Warm = Color.FromArgb(255, 233, 205), Ink = Color.FromArgb(58, 42, 34), Rim = Color.FromArgb(226, 210, 192);
+
+        readonly Settings settings;
+        readonly Func<bool> paused;
+        readonly Action changed;
+        readonly float k; // Display scaling.
+        readonly Stage stage = new Stage();
+        readonly List<ThemeCard> cards = new List<ThemeCard>();
+        readonly List<Chip> sizes = new List<Chip>();
+        readonly List<KeyValuePair<CheckBox, Func<bool>>> options = new List<KeyValuePair<CheckBox, Func<bool>>>();
+        readonly Chip meowButton, rollButton, pauseButton;
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 50 };
+        readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        readonly Font nameFont = new Font("Segoe UI", 12f, FontStyle.Bold);
+
+        public static GraphicsPath Rounded(RectangleF r, float corner)
+        {
+            var path = new GraphicsPath();
+            float d = corner * 2;
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        public ManagerForm(Settings settings, Func<bool> paused, Action changed, Action meow, Action roll, Action pause, Action quit)
+        {
+            this.settings = settings;
+            this.paused = paused;
+            this.changed = changed;
+            using (var g = CreateGraphics()) k = g.DpiX / 96f;
+
+            Text = "Chonking Cursor";
+            BackColor = Paper;
+            ForeColor = Ink;
+            Font = new Font("Segoe UI", 9f);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            ClientSize = new Size(S(796), S(490));
+            StartPosition = FormStartPosition.CenterScreen;
+
+            stage.Bounds = Box(16, 16, 260, 206);
+            stage.Paint += PaintStage;
+            Controls.Add(stage);
+
+            Heading("Size", 296, 14);
+            for (int i = 0; i < Settings.SizeNames.Length; i++)
+            {
+                float value = Settings.SizeValues[i];
+                var chip = Button(Settings.SizeNames[i], 296 + i * 123, 40);
+                chip.Click += delegate { settings.Size = value; changed(); };
+                sizes.Add(chip);
+            }
+
+            Heading("Options", 296, 82);
+            Option("Sounds", 296, 108, () => settings.Sound, () => { settings.Sound = !settings.Sound; if (settings.Sound) Meow.Play(); });
+            Option("Catnip pointer", 296, 132, () => settings.Catnip, () => settings.Catnip = !settings.Catnip);
+            Option("White border", 296, 156, () => settings.Border, () => settings.Border = !settings.Border);
+            Option("Hide during full screen", 540, 108, () => settings.HideFullScreen, () => settings.HideFullScreen = !settings.HideFullScreen);
+            Option("See-through while typing", 540, 132, () => settings.FadeTyping, () => settings.FadeTyping = !settings.FadeTyping);
+
+            meowButton = Button("Meow", 296, 188);
+            meowButton.Click += delegate { meow(); };
+            rollButton = Button("Roll", 419, 188);
+            rollButton.Click += delegate { roll(); };
+            pauseButton = Button("Pause", 542, 188);
+            pauseButton.Click += delegate { pause(); };
+            var quitButton = Button("Quit", 665, 188);
+            quitButton.Click += delegate { quit(); };
+
+            Heading("Cat theme", 16, 236);
+            for (int i = 0; i < Coat.Menu.Length; i++)
+            {
+                string name = Coat.Menu[i];
+                var card = new ThemeCard { Text = name, Index = Array.FindIndex(Coat.All, coat => coat.Name == name), Bounds = Box(16 + i % 7 * 110, 264 + i / 7 * 108, 104, 102), Font = new Font("Segoe UI", 8f) };
+                card.Click += delegate { settings.Coat = card.Index; clock.Restart(); changed(); };
+                cards.Add(card);
+                Controls.Add(card);
+            }
+
+            timer.Tick += delegate { if (WindowState != FormWindowState.Minimized) stage.Invalidate(); };
+            timer.Start();
+            Sync();
+        }
+
+        int S(float value) { return (int)Math.Round(value * k); }
+
+        Rectangle Box(float x, float y, float w, float h) { return new Rectangle(S(x), S(y), S(w), S(h)); }
+
+        void Heading(string text, int x, int y)
+        {
+            Controls.Add(new Label { Text = text, Location = new Point(S(x), S(y)), AutoSize = true, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) });
+        }
+
+        Chip Button(string text, int x, int y)
+        {
+            var chip = new Chip { Text = text, Bounds = Box(x, y, 115, 34) };
+            Controls.Add(chip);
+            return chip;
+        }
+
+        // A tick box that always shows the saved setting, wherever it was changed from.
+        void Option(string text, int x, int y, Func<bool> value, Action toggle)
+        {
+            var box = new CheckBox { Text = text, Location = new Point(S(x), S(y)), AutoSize = true, AutoCheck = false, Cursor = Cursors.Hand };
+            box.Click += delegate { toggle(); changed(); };
+            options.Add(new KeyValuePair<CheckBox, Func<bool>>(box, value));
+            Controls.Add(box);
+        }
+
+        // Brings the window up to date with the settings.
+        public void Sync()
+        {
+            foreach (var card in cards) { card.Chosen = card.Index == settings.Coat; card.Invalidate(); }
+            for (int i = 0; i < sizes.Count; i++) { sizes[i].Chosen = Math.Abs(settings.Size - Settings.SizeValues[i]) < 0.01; sizes[i].Invalidate(); }
+            foreach (var option in options) option.Key.Checked = option.Value();
+            bool stopped = paused();
+            meowButton.Enabled = rollButton.Enabled = !stopped;
+            pauseButton.Text = stopped ? "Resume" : "Pause";
+            pauseButton.Chosen = stopped;
+            pauseButton.Invalidate();
+            stage.Invalidate();
+        }
+
+        // The chosen cat going through a few of its movements.
+        void PaintStage(object sender, PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Rounded(new RectangleF(0, 0, stage.Width - 1, stage.Height - 1), 16 * k))
+            using (var b = new SolidBrush(Sky))
+                g.FillPath(b, path);
+
+            var poses = new[] { Pose.Sit, Pose.Walk, Pose.Stand, Pose.Run, Pose.Roll, Pose.Sleep };
+            var seconds = new[] { 3.5, 3.0, 1.5, 2.5, 1.8, 3.5 };
+            double t = clock.Elapsed.TotalSeconds % 15.8;
+            int i = 0;
+            while (i < poses.Length - 1 && t >= seconds[i]) t -= seconds[i++];
+            if (poses[i] == Pose.Walk) t = t * 8 / 11;
+            if (poses[i] == Pose.Run) t = t * 17 / 11;
+            var coat = Coat.All[settings.Coat];
+            using (var cat = CatArt.Render(poses[i], t, coat, 2.4f * k, false))
+                g.DrawImage(cat, (stage.Width - cat.Width) / 2f - (poses[i] == Pose.Sit ? 14 * k : 0), 4 * k, cat.Width, cat.Height);
+
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using (var b = new SolidBrush(Ink))
+            using (var format = new StringFormat { Alignment = StringAlignment.Center })
+                g.DrawString(coat.Name, nameFont, b, new RectangleF(0, stage.Height - 32 * k, stage.Width, 28 * k), format);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            timer.Dispose();
+            base.OnFormClosed(e);
+        }
+    }
+
     class CatForm : Form
     {
         readonly Settings settings = Settings.Load();
@@ -1245,6 +1484,7 @@ namespace ChonkingCursorApp
         double nextScreenCheck;
         bool typing;             // See-through while typing, until the mouse moves again.
         Point typingMouse;
+        ManagerForm manager;
 
         public CatForm()
         {
@@ -1257,6 +1497,7 @@ namespace ChonkingCursorApp
 
             tray.Text = "Chonking Cursor";
             tray.Visible = true;
+            tray.DoubleClick += delegate { OpenManager(); };
             BuildMenu();
             UpdateLook();
 
@@ -1290,12 +1531,10 @@ namespace ChonkingCursorApp
                 colors.DropDownItems.Add(item);
             }
             var sizes = new ToolStripMenuItem("Size");
-            string[] names = { "Small", "Medium", "Large", "Huge" };
-            float[] values = { 1f, 1.5f, 2f, 3f };
-            for (int i = 0; i < names.Length; i++)
+            for (int i = 0; i < Settings.SizeNames.Length; i++)
             {
-                float value = values[i];
-                var item = new ToolStripMenuItem(names[i]) { Checked = Math.Abs(settings.Size - value) < 0.01 };
+                float value = Settings.SizeValues[i];
+                var item = new ToolStripMenuItem(Settings.SizeNames[i]) { Checked = Math.Abs(settings.Size - value) < 0.01 };
                 item.Click += delegate { settings.Size = value; Changed(); };
                 sizes.DropDownItems.Add(item);
             }
@@ -1312,26 +1551,47 @@ namespace ChonkingCursorApp
             var pause = new ToolStripMenuItem("Pause") { Checked = paused };
             pause.Click += delegate { TogglePause(); };
             var meow = new ToolStripMenuItem("Meow");
-            meow.Click += delegate { lastActivity = Now; SetPose(Pose.Meow); if (settings.Sound) Meow.Play(); };
+            meow.Click += delegate { DoMeow(); };
             var roll = new ToolStripMenuItem("Roll");
-            roll.Click += delegate { lastActivity = Now; SetPose(Pose.Roll); };
+            roll.Click += delegate { DoRoll(); };
             var quit = new ToolStripMenuItem("Quit");
             quit.Click += delegate { Close(); };
 
-            menu.Items.AddRange(new ToolStripItem[] { colors, sizes, sound, catnip, border, hide, quiet, new ToolStripSeparator(), meow, roll, pause, quit });
+            var open = new ToolStripMenuItem("Open manager");
+            open.Click += delegate { OpenManager(); };
+
+            menu.Items.AddRange(new ToolStripItem[] { open, new ToolStripSeparator(), colors, sizes, sound, catnip, border, hide, quiet, new ToolStripSeparator(), meow, roll, pause, quit });
             var old = tray.ContextMenuStrip;
             tray.ContextMenuStrip = menu;
             if (old != null) BeginInvoke((Action)old.Dispose);
         }
 
-        void Changed() { settings.Save(); BuildMenu(); UpdateLook(); }
+        void Changed() { settings.Save(); BuildMenu(); UpdateLook(); SyncManager(); }
+
+        void DoMeow() { lastActivity = Now; SetPose(Pose.Meow); if (settings.Sound) Meow.Play(); }
+
+        void DoRoll() { lastActivity = Now; SetPose(Pose.Roll); }
+
+        void SyncManager() { if (manager != null && !manager.IsDisposed) manager.Sync(); }
+
+        public void OpenManager()
+        {
+            if (manager == null || manager.IsDisposed)
+            {
+                manager = new ManagerForm(settings, () => paused, Changed, DoMeow, DoRoll, TogglePause, Close);
+                manager.Icon = (Icon)tray.Icon.Clone(); // The tray's own icon is replaced on each change.
+                manager.Show();
+            }
+            else if (manager.WindowState == FormWindowState.Minimized) manager.WindowState = FormWindowState.Normal;
+            manager.Activate();
+        }
 
         void TogglePause()
         {
             paused = !paused;
             if (paused) { Hide(); timer.Stop(); }
             else { away = typing = false; nextScreenCheck = 0; Show(); lastActivity = Now; lastTick = Now; timer.Start(); }
-            BuildMenu(); UpdateLook();
+            BuildMenu(); UpdateLook(); SyncManager();
         }
 
         void UpdateLook()
@@ -1501,6 +1761,7 @@ namespace ChonkingCursorApp
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             timer.Stop();
+            if (manager != null && !manager.IsDisposed) manager.Close();
             tray.Visible = false;
             tray.Dispose();
             Native.RestoreCursors();
@@ -1667,12 +1928,44 @@ namespace ChonkingCursorApp
                 using (var big = CatArt.Catnip(256)) big.Save(args[1], ImageFormat.Png);
                 return;
             }
+            if (args.Length == 2 && args[0] == "--manager")
+            {
+                Native.SetProcessDPIAware();
+                Application.EnableVisualStyles();
+                Action nothing = delegate { };
+                var settings = Settings.Load();
+                CatArt.Sticker = settings.Border;
+                using (var window = new ManagerForm(settings, () => false, nothing, nothing, nothing, nothing, nothing))
+                {
+                    window.StartPosition = FormStartPosition.Manual;
+                    window.Location = new Point(-4000, -4000);
+                    window.ShowInTaskbar = false;
+                    window.Show();
+                    Application.DoEvents();
+                    using (var picture = new Bitmap(window.Width, window.Height))
+                    {
+                        window.DrawToBitmap(picture, new Rectangle(0, 0, window.Width, window.Height));
+                        picture.Save(args[1], ImageFormat.Png);
+                    }
+                }
+                return;
+            }
             if (args.Length == 1 && args[0] == "--restore") { Native.RestoreCursors(); return; }
 
             bool first;
             using (var mutex = new Mutex(true, "ChonkingCursorSingleInstance", out first))
             {
-                if (!first) return;
+                const string showName = "ChonkingCursorShowManager";
+                if (!first)
+                {
+                    try
+                    {
+                        Native.AllowSetForegroundWindow(-1);
+                        using (var running = EventWaitHandle.OpenExisting(showName)) running.Set();
+                    }
+                    catch (WaitHandleCannotBeOpenedException) { } // An older version is running.
+                    return;
+                }
                 Native.SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 AppDomain.CurrentDomain.UnhandledException += delegate { Native.RestoreCursors(); };
@@ -1685,6 +1978,11 @@ namespace ChonkingCursorApp
                 SystemEvents.SessionEnding += delegate { Native.RestoreCursors(); };
 
                 var form = new CatForm();
+                var show = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
+                ThreadPool.RegisterWaitForSingleObject(show, delegate
+                {
+                    if (form.IsHandleCreated) form.BeginInvoke((Action)form.OpenManager);
+                }, null, -1, false);
                 int seconds;
                 if (args.Length == 2 && args[0] == "--seconds" && int.TryParse(args[1], out seconds))
                 {

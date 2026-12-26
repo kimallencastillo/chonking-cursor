@@ -18,6 +18,9 @@ Needs Windows with .NET Framework 4, which Windows 10 and 11 already include.
 
 ## Use
 
+**Manager window:** double-click the tray icon (or run the program again) to pick a cat from pictures
+and change every setting in one place.
+
 Right-click the catnip icon in the system tray (it may be under the `^` arrow) to change the cat theme, size,
 sounds (off by default), the catnip pointer, the white border, hide during full screen,
 see-through while typing, meow, roll, pause, or quit.
