@@ -408,6 +408,11 @@ namespace ChonkingCursorApp
 
             public void Stroke(float width, params PointF[] pts)
             {
+                // GDI+ can answer "Out of memory" to a line with next to no length. An empty one draws nothing,
+                // and a very short one is the dot it would have looked like.
+                double reach = 0;
+                foreach (var at in pts) reach = Math.Max(reach, Distance(at, pts[0]));
+                if (reach < 0.5) { if (reach > 0) Round(pts[0], width / 2); return; }
                 var path = new GraphicsPath();
                 path.AddCurve(pts);
                 Add(path, width);
