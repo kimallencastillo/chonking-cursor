@@ -1094,6 +1094,11 @@ namespace ChonkingCursorApp
         [DllImport("user32.dll")] public static extern bool SetSystemCursor(IntPtr cursor, uint id);
         [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint param, IntPtr pv, uint winIni);
 
+        public delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint thread);
+        [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
+
         [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
@@ -1495,6 +1500,7 @@ namespace ChonkingCursorApp
         bool typing;             // See-through while typing, until the mouse moves again.
         Point typingMouse;
         ManagerForm manager;
+        double rollUntil;        // Scrolling keeps her rolling until then.
 
         public CatForm()
         {
@@ -1511,9 +1517,26 @@ namespace ChonkingCursorApp
             BuildMenu();
             UpdateLook();
 
+            new Thread(WatchWheel) { IsBackground = true }.Start();
+
             timer.Interval = 30;
             timer.Tick += delegate { Step(); };
             timer.Start();
+        }
+
+        // The wheel cannot be polled like the buttons, so Windows reports each turn of it here.
+        // It has a thread of its own because Windows silently drops a listener that is slow to answer.
+        void WatchWheel()
+        {
+            Native.HookProc listener = (code, wParam, lParam) =>
+            {
+                int message = (int)wParam;
+                if (code >= 0 && (message == 0x020A || message == 0x020E)) rollUntil = Now + 0.9; // One full turn.
+                return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+            };
+            Native.SetWindowsHookEx(14 /* WH_MOUSE_LL */, listener, Native.GetModuleHandle(null), 0);
+            Application.Run();
+            GC.KeepAlive(listener);
         }
 
         // Layered, click-through, never focused, hidden from Alt+Tab.
@@ -1705,6 +1728,7 @@ namespace ChonkingCursorApp
                     cat.Y += dy * share;
                 }
             }
+            else if (now < rollUntil) { if (pose != Pose.Roll) SetPose(Pose.Roll); }
             // Once under way, keep going while the mouse does, so slow movement does not stutter.
             else if (dist > 8 * scale || (moving && (dist > 3 * k || idle < 0.25)))
             {
