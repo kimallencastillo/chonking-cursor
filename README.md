@@ -1,7 +1,9 @@
 # Chonking Cursor
 
-A small free desktop cat for Windows. It walks to where you point, runs when you move the mouse fast,
-smacks the pointer when you click, gets dizzy when you circle the mouse, and falls asleep when you stop.
+A small free desktop cat (or dog) for Windows. It walks to where you point, runs when you move the mouse fast,
+smacks the pointer when you click (Sadgorl does not), rolls when you scroll, gets dizzy when you circle the mouse, and falls
+asleep when you stop. Before it dozes off it may lick a paw, scratch, stretch and yawn, play with a ball, or knock
+over a glass of water.
 
 ![The cat's movements](demo.gif)
 
@@ -18,16 +20,22 @@ Needs Windows with .NET Framework 4, which Windows 10 and 11 already include.
 
 ## Use
 
-**Manager window:** double-click the tray icon (or run the program again) to pick a cat from pictures
+**Manager window:** double-click the tray icon (or run the program again) to pick a cat or dog from pictures
 and change every setting in one place.
 
-Right-click the catnip icon in the system tray (it may be under the `^` arrow) to change the cat theme, size,
-sounds (off by default), the catnip pointer, the white border, hide during full screen,
-see-through while typing, meow, roll, pause, or quit.
+Right-click the catnip icon in the system tray (it may be under the `^` arrow) to change the cat or dog theme, size,
+sounds (off by default), the pointer, the white border, hide during full screen,
+see-through while typing, meow or bark, roll, pause, or quit.
 
-**Cat themes:** Orange tabby, Orange & white, Calico, Black, White, Gray, Siamese, British Shorthair,
+**Cat themes:** Sadgorl (Putol), Nyetnyet (Liit), Orange tabby, Orange & white, Calico, Black, White, Gray, Siamese, British Shorthair,
 Persian, Scottish Fold, Bengal, Sphynx, Askal (puspin) and Pink.
 
+**Dog themes:** Askal (aspin), Shih Tzu (chocoliver, two-tone, gold, black), Pomeranian, Pug, Poodle, Chihuahua,
+Husky, Shiba Inu, Golden Retriever, Beagle, Dalmatian and Black Lab.
+A dog wags its tail, barks in its breed's own voice (the Husky howls), and gets a bone pointer (and tray icon) in place of the catnip.
+
+- **Updates:** press **Check for updates** (manager window or tray menu). The app downloads the new version,
+  replaces itself and restarts, so there is nothing to download again by hand.
 - **Typing:** the cat turns see-through so you can read your text. Move the mouse and it turns solid again.
 - **Full screen:** during a full-screen game, video or slideshow the cat hides and the normal pointer comes back.
   For a game in an ordinary window, use Pause.
@@ -38,15 +46,25 @@ Persian, Scottish Fold, Bengal, Sphynx, Askal (puspin) and Pink.
 
 ## Privacy
 
-The app makes no network connections. To know when to turn see-through, it checks whether a typing key
-is being pressed; it does not record or store what you type. Your menu choices are saved in
-`%APPDATA%\ChonkingCursor\settings.txt`.
+The app goes online only when you press **Check for updates**: it asks GitHub for the newest release and, if
+you agree, downloads it. To know when to turn see-through, it checks whether a typing key
+is being pressed; it does not record or store what you type. To roll when you scroll, it watches for the
+mouse wheel. Your menu choices are saved in `%APPDATA%\ChonkingCursor\settings.txt`.
 
 ## Build
 
 On Windows, run `build.bat`. From WSL, run `bash build.sh`, which also copies the exe to
 `%LOCALAPPDATA%\ChonkingCursor`. Nothing to install: both use the C# compiler built into Windows.
 
+To publish an update, raise `AssemblyVersion` in `ChonkingCursor.cs` and create a GitHub release tagged to match
+(such as `v1.3.0`) with `ChonkingCursor.exe` attached.
+
 ## License
 
 [MIT](LICENSE)
+
+The dog sounds are real recordings, trimmed and levelled, all released CC0 (free to reuse) by their authors:
+Askal by [HaelDB](https://opengameart.org/content/dog-barking-mono); Shih Tzu by [Glitchedtones](https://freesound.org/s/372571/), Pomeranian by [yunjish](https://freesound.org/s/608732/),
+Pug by [RICHERlandTV](https://freesound.org/s/273689/), Poodle by [fabiopx](https://freesound.org/s/170015/), Chihuahua by [TheKingOfGeeks360](https://freesound.org/s/842355/),
+Husky by [simcotter](https://freesound.org/s/115357/), Shiba Inu by [NachtmahrTV](https://freesound.org/s/553189/), Golden Retriever by [RafaStone](https://freesound.org/s/264332/),
+Beagle by [16G_Panska_Dolezal_Stepan](https://freesound.org/s/498700/), Black Lab by [iccleste](https://freesound.org/s/260773/). The Dalmatian borrows a large dog recorded by [craigsmith](https://freesound.org/s/479638/).
