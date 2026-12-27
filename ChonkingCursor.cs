@@ -156,6 +156,7 @@ namespace ChonkingCursorApp
         public PointF[] Paws, Tail;           // The tail runs from its base to its tip.
         public RectangleF Trunk;              // Back and belly. Empty when there is none.
         public bool Profile, Pant, Bark;      // For dogs: head seen side on, tongue out, mouth open.
+        public bool Back;                     // Seen from behind, so there is no face.
     }
 
     // Draws a solid-shape cat on an 80x64 logical canvas, facing right, feet on y = 60.
@@ -175,8 +176,8 @@ namespace ChonkingCursorApp
         public static Bitmap Render(Pose pose, double t, Coat coat, float scale, bool faceLeft)
         {
             var bmp = new Bitmap((int)(W * scale), (int)(H * scale), PixelFormat.Format32bppPArgb);
-            // Her left back foot is missing, so she scratches with her right: the near one only when facing right.
-            if (pose == Pose.Scratch && coat.NoLeftBackFoot) faceLeft = false;
+            // Her left back foot is missing. Scratching and rolling are drawn one way round, so it is always right.
+            if ((pose == Pose.Scratch || pose == Pose.Roll) && coat.NoLeftBackFoot) faceLeft = false;
             canvas = bmp.Size;
             mirrored = faceLeft;
             using (var g = Graphics.FromImage(bmp))
@@ -184,7 +185,7 @@ namespace ChonkingCursorApp
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.ScaleTransform(scale, scale);
                 g.TranslateTransform(Pad, 0);
-                if (Sticker && pose != Pose.Roll)
+                if (Sticker)
                     using (var oval = new GraphicsPath())
                     {
                         oval.AddEllipse(13, 57.5f, 48, 9);
@@ -603,9 +604,28 @@ namespace ChonkingCursorApp
         }
 
         // A pale muzzle that runs smoothly down into the chest.
+        // From behind: the stripe down a tabby's spine and over its crown, and the colour of the ears.
+        static void BackMarks(Graphics g, Coat c, Rig r)
+        {
+            bool tabby = FromPhotos(c) || c.Pattern == Pattern.Stripes;
+            if (tabby && !r.Trunk.IsEmpty)
+                Streak(g, Color.FromArgb(150, c.Dark), 3.5f, In(r.Trunk, 0.5f, 0.06f), In(r.Trunk, 0.53f, 0.4f), In(r.Trunk, 0.5f, 0.74f));
+            if (r.Ears == null) return;
+            if (FromPhotos(c) || c.Pattern == Pattern.Points)
+                foreach (var ear in r.Ears) Smudge(g, c.Dark, P(ear.X + EarShift(c, r, ear).X, ear.Y + EarShift(c, r, ear).Y), 6.5f, 6.5f);
+            if (c.Pattern == Pattern.Calico)
+            {
+                Patch(g, Color.FromArgb(255, 52, 42, 40), Between(r.Ears[0], r.Face, 0.18f), 9, 9);
+                Patch(g, Color.FromArgb(255, 240, 148, 50), Between(r.Ears[1], r.Face, 0.18f), 9, 9);
+            }
+            PointF mid = Between(r.Ears[0], r.Ears[1], 0.5f);
+            for (int i = -1; tabby && i <= 1; i++)
+                Streak(g, c.Dark, 1.8f, P(mid.X + i * 3.6, mid.Y + 9), P(mid.X + i * 2.8, mid.Y + 18));
+        }
+
         static void Bib(Graphics g, Color color, Rig r, float size)
         {
-            if (r.Ears == null) return;
+            if (r.Ears == null || r.Back) return;
             PointF m = r.Muzzle, c = r.Chest;
             if (c.IsEmpty) { Spot(g, color, m, size, size * 0.7f); return; }
             using (var b = new SolidBrush(color))
@@ -626,7 +646,7 @@ namespace ChonkingCursorApp
                     float u = 0.06f + 0.19f * i;
                     Streak(g, c.Dark, 2.6f, In(r.Trunk, u, -0.2f), In(r.Trunk, u + 0.07f, 0.2f), In(r.Trunk, u + 0.04f, 0.48f));
                 }
-                foreach (var at in new[] { P(0.3, 0.72), P(0.5, 0.82), P(0.68, 0.68) })
+                foreach (var at in r.Back ? new PointF[0] : new[] { P(0.3, 0.72), P(0.5, 0.82), P(0.68, 0.68) })
                     Spot(g, Color.FromArgb(160, c.Dark), In(r.Trunk, at.X, at.Y), 2, 1.5f);
             }
             if (!r.Chest.IsEmpty) Smudge(g, ginger, r.Chest, 13, 13);
@@ -635,7 +655,7 @@ namespace ChonkingCursorApp
             if (r.Tail != null) Rings(g, c.Dark, r.Tail);
             if (r.Paws != null)
                 for (int i = 0; i < r.Paws.Length; i++) if (!r.Paws[i].IsEmpty) Spot(g, i % 2 == 0 ? Color.FromArgb(215, c.Dark) : c.Belly, r.Paws[i], 6, 4.6f);
-            if (r.Ears == null) return;
+            if (r.Ears == null || r.Back) return;
 
             PaleEars(g, c, r, Color.FromArgb(255, 235, 205, 190));
             // The M on the forehead, stripes on the cheeks, cream round the eyes.
@@ -707,7 +727,7 @@ namespace ChonkingCursorApp
                     Spot(g, tan, paw, 6, 4.6f);
                     for (int i = -1; i <= 1; i += 2) Streak(g, Color.FromArgb(170, black), 0.7f, P(paw.X + i * 2, paw.Y + 1.2), P(paw.X + i * 2, paw.Y + 4));
                 }
-            if (r.Ears == null) return;
+            if (r.Ears == null || r.Back) return;
             foreach (var ear in r.Ears)
             {
                 PointF shift = EarShift(c, r, ear);
@@ -794,6 +814,7 @@ namespace ChonkingCursorApp
             }
             if (c.Tuft == Tuft.Shaggy) EarHair(g, c, r);
             if (c.Tuft == Tuft.Curls) foreach (var at in Topknot(r)) { Spot(g, c.Fur, at, 5.2f, 5.2f); Curl(g, c.Dark, at); }
+            if (r.Back) return;
 
             PointF snout = SnoutAt(c, r);
             float rx = r.Profile ? 6.6f : 8, ry = r.Profile ? 5 : 6;
@@ -922,7 +943,7 @@ namespace ChonkingCursorApp
 
         static void Markings(Graphics g, Coat c, Rig r)
         {
-            bool head = r.Ears != null, body = !r.Trunk.IsEmpty, chest = !r.Chest.IsEmpty;
+            bool head = r.Ears != null && !r.Back, body = !r.Trunk.IsEmpty, chest = !r.Chest.IsEmpty;
             PointF mid = head ? Between(r.Ears[0], r.Ears[1], 0.5f) : PointF.Empty;
             PointF brow = head ? Between(mid, r.Face, 0.45f) : PointF.Empty;
             // Sideways and downwards on the head, whichever way it is turned.
@@ -1071,6 +1092,7 @@ namespace ChonkingCursorApp
             // A paler ruff for the long-haired cats.
             else if (c.Fluff > 2) Bib(g, c.Belly, r, 9.5f);
             if (c.Fluff > 0 && c.Fluff <= 2 && head && !c.Dog) Smudge(g, Color.FromArgb(170, c.Belly), r.Muzzle, 9, 6.5f);
+            if (r.Back) BackMarks(g, c, r);
 
             // The flap of a folded ear, tipped forward over the top of the head.
             if (c.Ears == Ears.Folded && head)
@@ -1728,30 +1750,151 @@ namespace ChonkingCursorApp
             Eyes(g, c, 46, 48 - breathe * 0.4f, true);
         }
 
+        public const double RollSeconds = 2.6;
+
+        // Ducks her head, tips over into a ball, wriggles belly up, then sits with her back
+        // turned and looks round over her shoulder.
         static void Rolling(Graphics g, double t, Coat c)
         {
-            var s = g.Save();
-            // Shrunk into a ball so the ears stay on the canvas at every angle.
-            g.TranslateTransform(40, 42);
-            g.RotateTransform((float)(t * 400 % 360));
-            g.ScaleTransform(0.7f, 0.7f);
-            g.TranslateTransform(-40, -41);
-            var rig = HeadRig(40, 36);
-            rig.Pant = true;
-            rig.Tail = new[] { P(30, 50), P(18, 45), P(20, 31) };
-            rig.Trunk = new RectangleF(22, 25, 36, 34);
-            rig.Paws = new[] { P(32.5, 57), P(48.5, 57) };
-            using (var cat = new Silhouette(c, rig))
+            if (t < 0.35) Ducking(g, (float)(t / 0.35), c);
+            else if (t < 0.95) Tucked(g, (float)((t - 0.35) / 0.6), t, c);
+            else if (t < 1.65) BellyUp(g, (float)((t - 0.95) / 0.7), t, c);
+            else TurnedAway(g, t, c);
+        }
+
+        // A head of its own, tipped by "turn" degrees about its middle.
+        static void LooseHead(Graphics g, Coat c, PointF at, float turn, bool closed, bool back = false, bool pant = false)
+        {
+            var state = g.Save();
+            g.TranslateTransform(at.X, at.Y);
+            g.RotateTransform(turn);
+            g.TranslateTransform(-at.X, -at.Y);
+            var rig = HeadRig(at.X, at.Y);
+            rig.Back = back;
+            rig.Pant = pant;
+            using (var head = new Silhouette(c, rig))
             {
-                cat.Stroke(7, P(30, 50), P(18, 45), P(20, 31));
-                cat.Oval(22, 25, 36, 34);
-                HeadContour(cat, 40, 36);
-                cat.Oval(27, 52, 11, 10);
-                cat.Oval(43, 52, 11, 10);
-                cat.Draw(g, c.Fur, Edge(c));
+                HeadContour(head, at.X, at.Y);
+                if (pass == 2) head.Outline(g, Edge(c), 1.4f + c.Fluff);
+                head.Draw(g, c.Fur, Color.Transparent);
             }
-            Eyes(g, c, 40, 37, true);
-            g.Restore(s);
+            if (!back) Eyes(g, c, at.X, at.Y, closed);
+            g.Restore(state);
+        }
+
+        static void Ducking(Graphics g, float k, Coat c)
+        {
+            var rig = new Rig
+            {
+                Trunk = new RectangleF(21, 37, 38, 25), Chest = P(40, 50), Paws = new[] { P(32, 59), P(48, 59) },
+                Tail = new[] { P(52, 57), P(62, 58), P(69, 53) }
+            };
+            using (var body = new Silhouette(c, rig))
+            {
+                body.Stroke(7.5f, rig.Tail);
+                body.Oval(21, 37, 38, 25);
+                body.Leg(32, 46, 32, 57);
+                body.Leg(48, 46, 48, 57);
+                body.Draw(g, c.Fur, Edge(c));
+            }
+            Crease(g, c, P(37, 48), P(38, 55), P(37, 60));
+            Crease(g, c, P(43, 48), P(42, 55), P(43, 60));
+            float low = c.Tuft == Tuft.Shaggy ? 33 : 41; // Long hair hangs further.
+            LooseHead(g, c, P(Mix(39.5f, 30, k), Mix(29, low, k)), -55 * k, k > 0.2f);
+        }
+
+        // Curled into a ball with its back to us, the tail up, going over to the side.
+        static void Tucked(Graphics g, float k, double t, Coat c)
+        {
+            float x = Mix(38, 30, k), flick = (float)Math.Sin(t * 14) * 3;
+            var state = g.Save();
+            if (c.Tuft == Tuft.Shaggy) g.TranslateTransform(0, -3);
+            g.TranslateTransform(x, 46);
+            g.RotateTransform(-38 * k);
+            g.TranslateTransform(-x, -46);
+            var rig = new Rig
+            {
+                Profile = true, Back = true, Trunk = new RectangleF(x - 18, 30, 36, 32),
+                Tail = new[] { P(x + 5, 35), P(x + 13, 26), P(x + 8 + flick, c.Tuft == Tuft.Shaggy ? 19 : 16) }
+            };
+            using (var ball = new Silhouette(c, rig))
+            {
+                ball.Stroke(8, rig.Tail);
+                ball.Oval(x - 18, 30, 36, 32);
+                ball.Draw(g, c.Fur, Edge(c));
+            }
+            if (c.Pattern == Pattern.Solid)
+            {
+                Crease(g, c, P(x - 13, 47), P(x - 6, 52), P(x - 5, 60));
+                Crease(g, c, P(x + 13, 47), P(x + 6, 52), P(x + 5, 60));
+            }
+            g.Restore(state);
+        }
+
+        // On its back with its paws in the air. The head is to the left, so the far hind leg is its left one.
+        static void BellyUp(Graphics g, float k, double t, Coat c)
+        {
+            float x = Mix(33, 30, k), kick = (float)Math.Sin(t * 15);
+            var rig = new Rig
+            {
+                Chest = P(x + 13, 48), Trunk = new RectangleF(x - 6, 39, 40, 23),
+                Tail = new[] { P(x + 28, 55), P(x + 39, 59), P(x + 45, 52 + kick * 3) }
+            };
+            var state = g.Save();
+            // Drawn a little smaller, so big ears and long hair stay on the canvas.
+            g.TranslateTransform(42, 58);
+            g.ScaleTransform(0.86f, 0.86f);
+            g.TranslateTransform(-42, -60);
+            Reach(g, c, P(x + 17, 47), P(x + 17 + kick * 2, 33), false, true);
+            if (c.NoLeftBackFoot)
+                using (var stump = new Silhouette(c, new Rig()))
+                {
+                    stump.Stroke(10, P(x + 27, 46), P(x + 30, 39));
+                    if (pass == 2) stump.Outline(g, Edge(c), 1.4f);
+                    stump.Draw(g, c.Fur, Color.Transparent);
+                }
+            else Reach(g, c, P(x + 27, 47), P(x + 32 - kick * 2, 35), false, true);
+            using (var body = new Silhouette(c, rig))
+            {
+                body.Stroke(7.5f, rig.Tail);
+                body.Oval(x - 6, 39, 40, 23);
+                body.Draw(g, c.Fur, Edge(c));
+            }
+            if (pass == 2) Smudge(g, Color.FromArgb(c.Pattern == Pattern.Solid ? 170 : 90, c.Belly), P(x + 16, 48), 15, 10);
+            LooseHead(g, c, P(x - 9, 43), -105 + kick * 5, true);
+            PointF front = P(x + 9 - kick * 2, 37), hind = P(x + 28 + kick * 2, 41);
+            Reach(g, c, P(x + 11, 49), front, false);
+            Reach(g, c, P(x + 25, 52), hind, false, true);
+            Beans(g, PawAt(x + 11, 49, front.X, front.Y));
+            Beans(g, PawAt(x + 25, 52, hind.X, hind.Y));
+            g.Restore(state);
+        }
+
+        // Up again with its back to us, glancing round over its shoulder and then away.
+        static void TurnedAway(Graphics g, double t, Coat c)
+        {
+            float k = (float)Math.Min(1, (t - 1.65) / 0.18), flick = Wag(c, t, 6, 3);
+            var rig = new Rig
+            {
+                Profile = true, Back = true, Trunk = new RectangleF(24, 28, 33, 34),
+                Paws = new[] { c.NoLeftBackFoot ? Away : P(32, 58), P(53, 58) },
+                Tail = new[] { P(52, 56), P(65, 57), P(69, 47), P(63 + flick, 41) }
+            };
+            using (var body = new Silhouette(c, rig))
+            {
+                body.Stroke(8.5f, rig.Tail);
+                body.Oval(26, 39, 33, 23);
+                body.Stroke(25, P(45, 49), P(37, Mix(48, 41, k)), P(33, Mix(44, 33, k)));
+                foreach (var paw in rig.Paws) body.Oval(paw.X - 7, paw.Y - 4.5f, 14, 9);
+                body.Draw(g, c.Fur, Edge(c));
+            }
+            Crease(g, c, P(49, 44), P(52, 51), P(49, 59));
+            float sink = c.Tuft == Tuft.Shaggy ? 4 : 0;
+            foreach (var paw in rig.Paws)
+                for (int side = -1; pass == 2 && side <= 1; side += 2)
+                    Streak(g, Color.FromArgb(150, Line), 0.7f, P(paw.X - 7, paw.Y + side * 1.8), P(paw.X - 3.5, paw.Y + side * 1.8));
+            if (t < 2.25) LooseHead(g, c, P(Mix(33, 28, k), Mix(39, 28, k) + sink), -14 * k, false, false, c.Dog);
+            else LooseHead(g, c, P(30, 27 + sink), -6, false, true);
         }
 
         static void Zzz(Graphics g, double t, bool left)
@@ -2351,8 +2494,8 @@ namespace ChonkingCursorApp
                 g.FillPath(b, path);
 
             var poses = new[] { Pose.Sit, Pose.Walk, Pose.Stand, Pose.Run, Pose.Roll, Pose.Sleep };
-            var seconds = new[] { 3.5, 3.0, 1.5, 2.5, 1.8, 3.5 };
-            double t = clock.Elapsed.TotalSeconds % 15.8;
+            var seconds = new[] { 3.5, 3.0, 1.5, 2.5, CatArt.RollSeconds, 3.5 };
+            double t = clock.Elapsed.TotalSeconds % 16.6;
             int i = 0;
             while (i < poses.Length - 1 && t >= seconds[i]) t -= seconds[i++];
             if (poses[i] == Pose.Walk) t = t * 8 / 11;
@@ -2431,7 +2574,7 @@ namespace ChonkingCursorApp
             Native.HookProc listener = (code, wParam, lParam) =>
             {
                 int message = (int)wParam;
-                if (code >= 0 && (message == 0x020A || message == 0x020E)) rollUntil = Now + 0.9; // One full turn.
+                if (code >= 0 && (message == 0x020A || message == 0x020E)) rollUntil = Now + 0.9;
                 return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
             };
             Native.SetWindowsHookEx(14 /* WH_MOUSE_LL */, listener, Native.GetModuleHandle(null), 0);
@@ -2665,7 +2808,9 @@ namespace ChonkingCursorApp
                     cat.Y += dy * share;
                 }
             }
-            else if (now < rollUntil) { if (pose != Pose.Roll) SetPose(Pose.Roll); }
+            // A roll plays to the end, and starts over for as long as the wheel turns.
+            else if (pose == Pose.Roll && age < CatArt.RollSeconds) { }
+            else if (now < rollUntil) SetPose(Pose.Roll);
             // Once under way, keep going while the mouse does, so slow movement does not stutter.
             else if (dist > 8 * scale || (moving && (dist > 3 * k || idle < 0.25)))
             {
@@ -2687,7 +2832,7 @@ namespace ChonkingCursorApp
             // Resting: stand, sit, get drowsy, sleep.
             else if (tapping) { if (age > 0.9) SetPose(Pose.Stand); }
             else if (pose == Pose.Meow) { if (age > 1.0) SetPose(Pose.Sit); }
-            else if (pose == Pose.Roll) { if (age > 1.8) SetPose(Pose.Sit); }
+            else if (pose == Pose.Roll) { SetPose(Pose.Sit); poseStart -= 0.35; }
             else if (pose == Pose.Stand && age > 1.6) SetPose(Pose.Sit);
             else if (Array.IndexOf(Acts, pose) >= 0)
             {
@@ -2776,7 +2921,7 @@ namespace ChonkingCursorApp
         {
             var poses = new[] { Pose.Stand, Pose.Sit, Pose.Lie, Pose.Sleep, Pose.Walk, Pose.Run, Pose.Pounce, Pose.Dizzy, Pose.Roll, Pose.Meow,
                                 Pose.Lick, Pose.Scratch, Pose.Play, Pose.Knock, Pose.Stretch };
-            var seconds = new[] { 1.6, 2.6, 1.4, 4.4, 4.4, 2.6, 0.9, 3.2, 1.8, 1.2, 3.5, 2.6, 4.5, 4.2, 2.4 };
+            var seconds = new[] { 1.6, 2.6, 1.4, 4.4, 4.4, 2.6, 0.9, 3.2, CatArt.RollSeconds, 1.2, 3.5, 2.6, 4.5, 4.2, 2.4 };
             Directory.CreateDirectory(folder);
             using (var pointer = CatArt.Catnip(84))
                 for (int m = 0; m < poses.Length; m++)
