@@ -18,7 +18,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Chonking Cursor")]
 [assembly: System.Reflection.AssemblyProduct("Chonking Cursor")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.1.0")]
 
 namespace ChonkingCursorApp
 {
