@@ -124,9 +124,9 @@ namespace ChonkingCursorApp
                 }
                 using (var thumb = CatArt.Render(Pose.Sit, 0.8, coat, 2f, false))
                     thumb.Save(Path.Combine(dir, "thumb.png"), ImageFormat.Png);
-                pets.Add(string.Format("    {{ name: \"{0}\", slug: \"{1}\", dog: {2}, sound: \"{3}\", noTap: {4}, bothSides: {5} }}",
+                pets.Add(string.Format("    {{ name: \"{0}\", slug: \"{1}\", dog: {2}, sound: \"{3}\", bothSides: {4} }}",
                     name, slug, coat.Dog ? "true" : "false", coat.Dog ? coat.Sound : "meow",
-                    coat.NoTap ? "true" : "false", coat.NoLeftBackFoot ? "true" : "false"));
+                    coat.NoLeftBackFoot ? "true" : "false"));
                 Console.WriteLine(name);
             }
             json.Append("  pets: [\n" + string.Join(",\n", pets) + "\n  ]\n};\n");

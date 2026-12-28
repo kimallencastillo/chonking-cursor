@@ -95,7 +95,6 @@ namespace ChonkingCursorApp
         public Tuft Tuft;
         public bool Brows;                                // Pale dots over the eyes.
         public bool NoLeftBackFoot;                       // That leg ends in a stump.
-        public bool NoTap;                                // A click does not make this pet smack the pointer.
         static Color Hex(int rgb) { return Color.FromArgb(unchecked((int)0xFF000000) | rgb); }
         public Coat(string name, int fur, int dark, int belly, Pattern pattern = Pattern.Solid, int eye = 0xFFD246, Ears ears = Ears.Normal, float fluff = 0, bool dog = false)
         {
@@ -134,7 +133,7 @@ namespace ChonkingCursorApp
             new Coat("Poodle",            0xE2A66F, 0xC4824C, 0xF4CBA0, Pattern.Solid, 0x5A3418, Ears.Floppy, 1.2f, true) { Sound = "poodle", Tuft = Tuft.Curls },
             new Coat("Chihuahua",         0xD9A066, 0x9A6436, 0xFFF1DE, Pattern.Bicolor, 0x5A3418, Ears.Big, dog: true) { Sound = "chihuahua", Snout = 0.55f, EyeSize = 1.3f },
             new Coat("Shih Tzu Chocoliver", 0x7A533A, 0x4A2D1E, 0xB38457, Pattern.Solid, 0x35190F, Ears.Floppy, 2.4f, true) { Sound = "shihtzu", Snout = 0.2f, EarDrop = 1f, EyeSize = 1.2f, Tuft = Tuft.Shaggy, Nose = Hex(0xAD6B5C) },
-            new Coat("Sadgorl (Putol)",   0x9A7B5C, 0x412E1E, 0xF6ECDD, Pattern.Torbie, 0xC2CA52) { EyeSize = 1.15f, Nose = Hex(0xD98672), NoLeftBackFoot = true, NoTap = true },
+            new Coat("Sadgorl (Putol)",   0x9A7B5C, 0x412E1E, 0xF6ECDD, Pattern.Torbie, 0xC2CA52) { EyeSize = 1.15f, Nose = Hex(0xD98672), NoLeftBackFoot = true },
             new Coat("Nyetnyet (Liit)",   0x7C746A, 0x2A2521, 0xD6CEC0, Pattern.Smoky, 0xC4B44C, Ears.Big) { EyeSize = 1.2f, Nose = Hex(0x1C1818) }
         };
         // The order they are listed in the menu.
@@ -1607,9 +1606,21 @@ namespace ChonkingCursorApp
             bool stump = c.NoLeftBackFoot && mirrored;
             if (stump) rig.Paws[1] = PointF.Empty;
             FarStump(g, c, P(36, 49), P(42, 54.5));
+            // The smacking paw stays in front of the chin and clear of the face: up, over, down on the pointer.
+            // A dog's snout sticks out further, so a dog holds it lower.
+            PointF paw = t < 0.09 ? P(74, c.Dog ? 48 : 42.5) : !down ? P(73.5, c.Dog ? 51 : 49) : P(73, 55.5 + squash * 0.3);
+            paw.X -= c.Fluff * 0.6f; // Long fur needs the room, or it is cut off at the picture edge.
+            PointF root = P(56, 55);
+            double length = Distance(root, paw), ux = (paw.X - root.X) / length, uy = (paw.Y - root.Y) / length;
+            // A point so far along the arm and so far to one side of it, measured from the middle of the paw.
+            Func<double, double, PointF> arm = (along, side) => P(paw.X + ux * along - uy * side, paw.Y + uy * along + ux * side);
+            var hand = new[] { arm(-length * 0.55, 4.6), arm(-5, 4.8), arm(0, 6), arm(4.3, 4.3), arm(6, 0),
+                               arm(4.3, -4.3), arm(0, -6), arm(-5, -4.8), arm(-length * 0.55, -4.6) };
             using (var cat = new Silhouette(c, rig))
             {
                 cat.Leg(48, 47, 51, 57);
+                // The arm is part of the body, so the coat runs onto it with no seam.
+                cat.Stroke(9.5f, root, paw);
                 float y = squash;
                 cat.Contour(
                     // Ears, lowered round face and chest.
@@ -1622,13 +1633,19 @@ namespace ChonkingCursorApp
                     new[] { P(10.5f + wag, 15), P(14 + wag, 11.8f), P(17.5f + wag, 15), P(16 + wag * 0.4f, 24), P(18.5f, 30), P(26, 29), P(35, 30), P(41, 34 + y), P(43.5f, 32 + y), P(43, 25 + y), P(45, 17.5f + y), P(49, 14 + y) });
                 cat.Draw(g, c.Fur, Color.Transparent);
             }
-            // The smacking paw: wound up high, swung over, then flat on the pointer.
-            PointF from = down ? P(49, 53) : P(54, 49), to = t < 0.09 ? P(77, 24) : !down ? P(79, 42) : P(78, 56.5 + squash * 0.3);
-            using (var arm = new Silhouette(c, new Rig { Paws = new[] { PawAt(from.X, from.Y, to.X, to.Y) } }))
+            // The paw on the end takes the coat's paw colour.
+            using (var mitten = new Silhouette(c, new Rig { Paws = new[] { paw } }))
             {
-                arm.Limb(from.X, from.Y, to.X, to.Y);
-                // Outlined only against the background, so there is no line across her chest.
-                arm.Draw(g, c.Fur, Color.Transparent);
+                mitten.Oval(paw.X - 6, paw.Y - 6, 12, 12);
+                mitten.Draw(g, c.Fur, Color.Transparent);
+            }
+            if (pass == 2)
+            {
+                // A line round the hand only, fading into the body before the shoulder, and two toes.
+                using (var rim = new Pen(Edge(c), 1f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawCurve(rim, hand, 0.4f);
+                for (int side = -1; side <= 1; side += 2)
+                    Streak(g, Color.FromArgb(170, Line), 0.8f, arm(2.4, side * 2), arm(5.6, side * 1.9));
             }
             SideEye(g, c, 65.5f, 32 + squash, 3.8f, 6);
             if (down && t < 0.36) Sparks(g, 70, 54);
@@ -2798,7 +2815,7 @@ namespace ChonkingCursorApp
             // Circling the mouse makes her dizzy, and she stays down until it passes.
             if (pose == Pose.Dizzy) { if (age > 3.2) { gait.Running = false; SetPose(Pose.Stand); } }
             else if (circled) { SetPose(Pose.Dizzy); if (settings.Sound) Voice.Play(settings.Pet); }
-            else if (clicked && !settings.Pet.NoTap)
+            else if (clicked)
             {
                 faceLeft = mouse.X < cat.X;
                 SetPose(Pose.Pounce);

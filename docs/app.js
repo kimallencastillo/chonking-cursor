@@ -163,7 +163,7 @@
 
     if (pose === "dizzy") { if (age > 3.2) { running = false; setPose("stand"); } }
     else if (dizzy) { setPose("dizzy"); if (settings.sound) speak(); }
-    else if (click && !pet.noTap) { faceLeft = mouse.x < cat.x; setPose("pounce"); }
+    else if (click) { faceLeft = mouse.x < cat.x; setPose("pounce"); }
     else if (tapping && age < 0.35) {
       // Leap so the paw really lands on the pointer.
       if (age < 0.13) {
@@ -302,7 +302,6 @@
     });
     $("#stage-name").textContent = pet.name;
     $("#voice-title").textContent = pet.dog ? (pet.sound === "husky" ? "Howls" : "Barks") : "Meows";
-    $("#tap-text").textContent = pet.noTap ? `${pet.name.split(" (")[0]} is too polite to smack it. The others leap and tap.` : "Click, and it leaps and taps your pointer.";
     canvas.classList.toggle("faded", typing);
     const root = document.documentElement.classList;
     const pointing = settings.pointer && !paused && !document.fullscreenElement;

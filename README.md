@@ -1,7 +1,7 @@
 # Chonking Cursor
 
 A small free desktop cat (or dog) for Windows. It walks to where you point, runs when you move the mouse fast,
-smacks the pointer when you click (Sadgorl does not), rolls when you scroll, gets dizzy when you circle the mouse, and falls
+smacks the pointer when you click, rolls when you scroll, gets dizzy when you circle the mouse, and falls
 asleep when you stop. Before it dozes off it may lick a paw, scratch, stretch and yawn, play with a ball, or knock
 over a glass of water.
 
