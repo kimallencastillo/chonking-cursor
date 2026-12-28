@@ -18,6 +18,9 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Chonking Cursor")]
 [assembly: System.Reflection.AssemblyProduct("Chonking Cursor")]
+[assembly: System.Reflection.AssemblyDescription("A desktop cat or dog that follows your mouse")]
+[assembly: System.Reflection.AssemblyCompany("Allen")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Allen, MIT License")]
 [assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 
 namespace ChonkingCursorApp
@@ -3054,6 +3057,22 @@ namespace ChonkingCursorApp
                     }
         }
 
+        const string InstanceName = "ChonkingCursorSingleInstance", QuitName = "ChonkingCursorQuit";
+
+        // Closes the running copy, as setup and uninstall need, and waits until it has gone.
+        static void AskToQuit()
+        {
+            try { using (var running = EventWaitHandle.OpenExisting(QuitName)) running.Set(); }
+            catch (WaitHandleCannotBeOpenedException) { return; }
+            for (int i = 0; i < 100; i++)
+            {
+                try { using (Mutex.OpenExisting(InstanceName)) { } }
+                catch (WaitHandleCannotBeOpenedException) { break; }
+                Thread.Sleep(50);
+            }
+            Thread.Sleep(500); // The process takes a moment more to let go of its file.
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -3196,9 +3215,10 @@ namespace ChonkingCursorApp
                 return;
             }
             if (args.Length == 1 && args[0] == "--restore") { Native.RestoreCursors(); return; }
+            if (args.Length == 1 && args[0] == "--quit") { AskToQuit(); return; }
 
             bool first;
-            using (var mutex = new Mutex(true, "ChonkingCursorSingleInstance", out first))
+            using (var mutex = new Mutex(true, InstanceName, out first))
             {
                 const string showName = "ChonkingCursorShowManager";
                 if (!first)
@@ -3231,6 +3251,11 @@ namespace ChonkingCursorApp
                 ThreadPool.RegisterWaitForSingleObject(show, delegate
                 {
                     if (form.IsHandleCreated) form.BeginInvoke((Action)form.OpenManager);
+                }, null, -1, false);
+                var quit = new EventWaitHandle(false, EventResetMode.AutoReset, QuitName);
+                ThreadPool.RegisterWaitForSingleObject(quit, delegate
+                {
+                    if (form.IsHandleCreated) form.BeginInvoke((Action)form.Close);
                 }, null, -1, false);
                 int seconds;
                 if (args.Length == 2 && args[0] == "--seconds" && int.TryParse(args[1], out seconds))

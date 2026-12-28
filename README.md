@@ -9,11 +9,14 @@ over a glass of water.
 
 ## Download
 
-**[Download ChonkingCursor.exe](https://github.com/kimallencastillo/chonking-cursor/releases/latest/download/ChonkingCursor.exe)**
+**[Download ChonkingCursorSetup.exe](https://github.com/kimallencastillo/chonking-cursor/releases/latest/download/ChonkingCursorSetup.exe)**
 
-No installer: double-click the file and the cat appears.
+The setup installs for your user only (no administrator password), adds Chonking Cursor to the Start menu, and can
+start it with Windows. Remove it from **Settings > Apps** like any other program.
 
-The exe is not code-signed, so Windows may say "Windows protected your PC".
+Prefer not to install? [ChonkingCursor.exe](https://github.com/kimallencastillo/chonking-cursor/releases/latest/download/ChonkingCursor.exe) is the whole app: double-click it and the cat appears.
+
+The files are not code-signed, so Windows may say "Windows protected your PC".
 Choose **More info**, then **Run anyway**. If you would rather not, read the source and build it yourself.
 
 Needs Windows with .NET Framework 4, which Windows 10 and 11 already include.
@@ -44,7 +47,7 @@ A dog wags its tail, barks in its breed's own voice (the Husky howls), and gets 
 - **Pointer:** the catnip (the leaf tip is the click point) replaces the normal arrow and link hand while the app runs.
   Quitting restores them. If the app was force-closed and the catnip stays, run `ChonkingCursor.exe --restore`
   or sign out and in.
-- **Start with Windows:** press Win+R, type `shell:startup`, and put a shortcut to the exe there.
+- **Start with Windows:** tick it in the setup, or press Win+R, type `shell:startup`, and put a shortcut to the exe there.
 
 ## Privacy
 
@@ -58,8 +61,12 @@ mouse wheel. Your menu choices are saved in `%APPDATA%\ChonkingCursor\settings.t
 On Windows, run `build.bat`. From WSL, run `bash build.sh`, which also copies the exe to
 `%LOCALAPPDATA%\ChonkingCursor`. Nothing to install: both use the C# compiler built into Windows.
 
+The setup is made from `installer.iss` with [Inno Setup 6](https://jrsoftware.org/isinfo.php): after building the exe,
+open that file in Inno Setup, or from WSL run `bash tools/build-installer.sh`.
+
 To publish an update, raise `AssemblyVersion` in `ChonkingCursor.cs` and create a GitHub release tagged to match
-(such as `v1.3.0`) with `ChonkingCursor.exe` attached.
+(such as `v1.3.0`) with `ChonkingCursorSetup.exe` and `ChonkingCursor.exe` attached (**Check for updates**
+downloads the second).
 
 ## License
 
