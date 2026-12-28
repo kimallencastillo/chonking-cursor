@@ -111,7 +111,7 @@ textarea {
 .menu .sep { border-top: 1px solid var(--rim); margin-top: .3rem; padding-top: .35rem; }
 
 .shot { max-width: 800px; margin: 0 auto; }
-.shot img { display: block; width: 100%; height: auto; }
+#shot { display: block; width: 100%; height: auto; }
 
 .download { text-align: center; }
 .steps { text-align: left; max-width: 34rem; margin: 1.5rem auto; padding-left: 1.25rem; }
