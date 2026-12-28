@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chonking Cursor: a free desktop cat (or dog) that follows your mouse</title>
+<meta name="description" content="A small free desktop pet for Windows. It follows your mouse, smacks the pointer, rolls when you scroll, gets dizzy and falls asleep. 16 cats and 15 dogs.">
+<link rel="icon" id="favicon" type="image/png" href="img/catnip-48.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#"><img src="img/catnip-48.png" alt="" width="28" height="28" id="brand-icon">Chonking Cursor</a>
+  <nav>
+    <a href="#pets">Pets</a>
+    <a href="#tricks">Tricks</a>
+    <a href="#features">Features</a>
+    <a href="#download">Download</a>
+    <a href="https://github.com/kimallencastillo/chonking-cursor">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <h1>A chonky pet that follows your mouse</h1>
+      <p class="lead">A free desktop cat (or dog) for Windows. It walks to where you point, naps when you stop, and gets dizzy if you circle it.</p>
+      <p class="actions">
+        <a class="button big" href="https://github.com/kimallencastillo/chonking-cursor/releases/latest/download/ChonkingCursor.exe">Download for Windows</a>
+        <a class="button big ghost" href="#pets">Pick your pet</a>
+      </p>
+      <p class="fine">Free and open source. No installer. Windows 10 and 11.</p>
+      <p class="hint" id="hint"><strong>It's already following you.</strong> Move your mouse, click, scroll, or draw circles.</p>
+    </div>
+    <figure class="stage">
+      <canvas id="stage" width="264" height="210" role="img" aria-label="Your chosen pet moving"></canvas>
+      <figcaption id="stage-name">Orange tabby</figcaption>
+    </figure>
+  </section>
+
+  <section id="pets">
+    <h2>Pick your pet</h2>
+    <p class="sub">16 cats and 15 dogs. Choose one here and it follows you around this page, just like it does on your desktop.</p>
+
+    <div class="window">
+      <div class="window-bar"><img src="img/catnip-32.png" alt="" width="16" height="16"> Chonking Cursor</div>
+      <div class="window-body">
+        <div class="controls">
+          <div class="group">
+            <h3>Size</h3>
+            <div class="row" id="sizes">
+              <button class="chip" data-size="1">Small</button>
+              <button class="chip" data-size="1.5">Medium</button>
+              <button class="chip" data-size="2">Large</button>
+              <button class="chip" data-size="3">Huge</button>
+            </div>
+          </div>
+          <div class="group">
+            <h3>Options</h3>
+            <div class="checks">
+              <label><input type="checkbox" id="opt-sound"> Sounds</label>
+              <label><input type="checkbox" id="opt-pointer"> <span id="pointer-label">Catnip pointer</span></label>
+              <label><input type="checkbox" id="opt-typing"> See-through while typing</label>
+            </div>
+          </div>
+          <div class="row">
+            <button class="chip" id="do-meow">Meow</button>
+            <button class="chip" id="do-roll">Roll</button>
+            <button class="chip" data-pause>Pause</button>
+          </div>
+        </div>
+
+        <div class="row tabs" role="tablist" aria-label="Pet kind">
+          <button class="chip" role="tab" id="tab-cats">Cats</button>
+          <button class="chip" role="tab" id="tab-dogs">Dogs</button>
+        </div>
+        <div class="grid" id="grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tricks">
+    <h2>What it gets up to</h2>
+    <p class="sub">All of these are drawn by the app itself. They show the pet you picked above.</p>
+    <div class="tricks">
+      <article><canvas data-move="walk"></canvas><h3>Follows you</h3><p>Walks to where you point.</p></article>
+      <article><canvas data-move="run"></canvas><h3>Runs</h3><p>Move the mouse fast and it sprints to keep up.</p></article>
+      <article><canvas data-move="pounce"></canvas><h3>Smacks the pointer</h3><p id="tap-text">Click, and it leaps and taps your pointer.</p></article>
+      <article><canvas data-move="roll"></canvas><h3>Rolls</h3><p>Scroll, and it tips into a ball, wriggles and looks back at you.</p></article>
+      <article><canvas data-move="dizzy"></canvas><h3>Gets dizzy</h3><p>Circle the mouse a couple of times.</p></article>
+      <article><canvas data-move="sleep"></canvas><h3>Falls asleep</h3><p>Stop for a while and it lies down and dozes off.</p></article>
+      <article><canvas data-move="lick"></canvas><h3>Licks a paw</h3><p>A quick wash before bed.</p></article>
+      <article><canvas data-move="scratch"></canvas><h3>Scratches</h3><p>There is always one itchy spot.</p></article>
+      <article><canvas data-move="stretch"></canvas><h3>Stretches</h3><p>A long stretch and a big yawn.</p></article>
+      <article><canvas data-move="play"></canvas><h3>Plays with a ball</h3><p>When you leave it to amuse itself.</p></article>
+      <article><canvas data-move="knock"></canvas><h3>Knocks over a glass</h3><p>Of water. On purpose.</p></article>
+      <article><canvas data-move="meow"></canvas><h3 id="voice-title">Meows</h3><p id="voice-text">Cats meow. Each dog breed barks in its own voice.</p></article>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>Stays out of your way</h2>
+    <div class="features">
+      <article class="wide">
+        <h3>See-through while typing</h3>
+        <p>Start typing and your pet fades so you can read the text behind it. Move the mouse and it turns solid again.</p>
+        <textarea id="try-typing" rows="2" placeholder="Type here and watch it fade" aria-label="Try see-through while typing"></textarea>
+      </article>
+      <article>
+        <h3>Hides for full screen</h3>
+        <p>During a full-screen game, video or slideshow the pet hides and your normal pointer comes back.</p>
+        <button class="chip" id="try-full">Try full screen</button>
+      </article>
+      <article>
+        <h3>Catnip or bone pointer</h3>
+        <p>Cats get a catnip sprig as the mouse pointer, dogs get a bone. Quitting brings your own pointer back.</p>
+        <p class="pictures">
+          <img src="img/catnip-128.png" alt="The catnip pointer" width="64" height="64">
+          <img src="img/bone-128.png" alt="The bone pointer" width="64" height="64">
+        </p>
+      </article>
+      <article>
+        <h3>White border or none</h3>
+        <p>A sticker-style edge that shows up on any background. Turn it off if you like it plain.</p>
+        <p class="pictures dark">
+          <img src="img/border-on.png" alt="A cat with the white border" width="132" height="105">
+          <img src="img/border-off.png" alt="A cat without the white border" width="132" height="105">
+        </p>
+      </article>
+      <article>
+        <h3>Tray menu</h3>
+        <p>Right-click the icon in the system tray for everything.</p>
+        <ul class="menu">
+          <li>Open manager</li>
+          <li class="sep">Cat theme</li>
+          <li>Dog theme</li>
+          <li>Size</li>
+          <li>Sounds</li>
+          <li>Catnip pointer</li>
+          <li>White border</li>
+          <li>Hide during full screen</li>
+          <li>See-through while typing</li>
+          <li class="sep">Meow</li>
+          <li>Roll</li>
+          <li>Pause</li>
+          <li>Check for updates</li>
+          <li>Quit</li>
+        </ul>
+      </article>
+      <article>
+        <h3>Updates itself</h3>
+        <p>Press <strong>Check for updates</strong>. The app downloads the new version, replaces itself and restarts.</p>
+      </article>
+      <article>
+        <h3>Sounds, only if you want</h3>
+        <p>Sounds are off until you turn them on. The dog barks are real recordings.</p>
+      </article>
+      <article class="wide">
+        <h3>Private</h3>
+        <p>The app goes online only when you press Check for updates. It notices that a typing key is down so it can fade, but records nothing you type. Your choices are saved on your own PC.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="manager">
+    <h2>One window for everything</h2>
+    <p class="sub">Double-click the tray icon, or run the program again, to pick a pet from pictures and change every setting.</p>
+    <div class="row center">
+      <button class="chip chosen" data-shot="cats" aria-pressed="true">Cats</button>
+      <button class="chip" data-shot="dogs" aria-pressed="false">Dogs</button>
+    </div>
+    <div class="window shot">
+      <div class="window-bar"><img src="img/catnip-32.png" alt="" width="16" height="16"> Chonking Cursor</div>
+      <a id="shot-link" href="img/manager-cats.png" title="Open full size"><img id="shot" src="img/manager-cats.png" alt="The Chonking Cursor manager window"></a>
+    </div>
+  </section>
+
+  <section id="download" class="download">
+    <h2>Get your pet</h2>
+    <p><a class="button big" href="https://github.com/kimallencastillo/chonking-cursor/releases/latest/download/ChonkingCursor.exe">Download ChonkingCursor.exe</a></p>
+    <ol class="steps">
+      <li><strong>Download</strong> the file. There is nothing to install.</li>
+      <li><strong>Double-click it.</strong> The exe is not code-signed, so Windows may say "Windows protected your PC". Choose <em>More info</em>, then <em>Run anyway</em>.</li>
+      <li><strong>Right-click the icon</strong> in the system tray (it may be under the <code>^</code> arrow) to change your pet.</li>
+    </ol>
+    <p class="fine">Needs .NET Framework 4, which Windows 10 and 11 already include.</p>
+
+    <details>
+      <summary>Start it with Windows</summary>
+      <p>Press <kbd>Win</kbd> + <kbd>R</kbd>, type <code>shell:startup</code>, and put a shortcut to the exe there.</p>
+    </details>
+    <details>
+      <summary>The catnip pointer stayed behind</summary>
+      <p>If the app was force-closed, run <code>ChonkingCursor.exe --restore</code>, or sign out and back in.</p>
+    </details>
+    <details>
+      <summary>Build it yourself</summary>
+      <p>Get the <a href="https://github.com/kimallencastillo/chonking-cursor">source</a> and run <code>build.bat</code>. It uses the C# compiler built into Windows.</p>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/kimallencastillo/chonking-cursor">Source on GitHub</a> · <a href="https://github.com/kimallencastillo/chonking-cursor/blob/main/LICENSE">MIT License</a> · © 2026 Allen</p>
+  <details>
+    <summary>Dog sound credits</summary>
+    <p>Real recordings, trimmed and levelled, all released CC0 by their authors:
+      Askal by <a href="https://opengameart.org/content/dog-barking-mono">HaelDB</a>,
+      Shih Tzu by <a href="https://freesound.org/s/372571/">Glitchedtones</a>,
+      Pomeranian by <a href="https://freesound.org/s/608732/">yunjish</a>,
+      Pug by <a href="https://freesound.org/s/273689/">RICHERlandTV</a>,
+      Poodle by <a href="https://freesound.org/s/170015/">fabiopx</a>,
+      Chihuahua by <a href="https://freesound.org/s/842355/">TheKingOfGeeks360</a>,
+      Husky by <a href="https://freesound.org/s/115357/">simcotter</a>,
+      Shiba Inu by <a href="https://freesound.org/s/553189/">NachtmahrTV</a>,
+      Golden Retriever by <a href="https://freesound.org/s/264332/">RafaStone</a>,
+      Beagle by <a href="https://freesound.org/s/498700/">16G_Panska_Dolezal_Stepan</a>,
+      Black Lab by <a href="https://freesound.org/s/260773/">iccleste</a>.
+      The Dalmatian borrows a large dog recorded by <a href="https://freesound.org/s/479638/">craigsmith</a>.</p>
+  </details>
+</footer>
+
+<canvas id="pet" aria-hidden="true"></canvas>
+<button class="chip float" data-pause>Pause</button>
+
+<noscript><p class="noscript">Turn on JavaScript to see the pets move. The download works without it.</p></noscript>
+
+<script src="pets.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

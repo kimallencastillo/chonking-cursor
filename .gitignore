@@ -9,3 +9,16 @@
 !build.bat
 !demo.gif
 !LICENSE
+# The website, served from docs/, and the scripts that draw its pictures.
+!docs/
+!docs/**/
+!docs/*.html
+!docs/*.css
+!docs/*.js
+!docs/img/*.png
+!docs/pets/**/*.webp
+!docs/sounds/*.wav
+!tools/
+!tools/ExportSite.cs
+!tools/export-site.sh
+!tools/webp.py
