@@ -15,11 +15,12 @@
   const $$ = (selector) => [...document.querySelectorAll(selector)];
 
   // ---- Settings, remembered in this browser. ----
-  const settings = { pet: "orange-tabby", size: 1.5, sound: false, pointer: true, typing: true };
+  const settings = { pet: "orange-tabby", size: 1.5, sound: false, pointer: true, typing: true, names: {} };
   try { Object.assign(settings, JSON.parse(localStorage.getItem("chonking") || "{}")); } catch { /* private window */ }
   const petBySlug = (slug) => site.pets.find((p) => p.slug === slug);
   let pet = petBySlug(settings.pet) || petBySlug("orange-tabby");
   let paused = reduced.matches;
+  const nameOf = (animal) => settings.names[animal.slug] || animal.name;
 
   function save() {
     try { localStorage.setItem("chonking", JSON.stringify(settings)); } catch { /* private window */ }
@@ -280,6 +281,7 @@
   let dogsTab = pet.dog;
 
   function sync() {
+    if (renaming && renaming !== pet) finishRename(true);
     $$("#sizes .chip").forEach((chip) => mark(chip, Number(chip.dataset.size) === settings.size));
     mark($("#tab-cats"), !dogsTab);
     mark($("#tab-dogs"), dogsTab);
@@ -288,6 +290,7 @@
     $$(".card").forEach((card) => {
       card.hidden = petBySlug(card.dataset.slug).dog !== dogsTab;
       card.setAttribute("aria-pressed", String(card.dataset.slug === pet.slug));
+      card.lastChild.textContent = nameOf(petBySlug(card.dataset.slug));
     });
     $("#opt-sound").checked = settings.sound;
     $("#opt-pointer").checked = settings.pointer;
@@ -300,7 +303,7 @@
       if (button.classList.contains("float")) button.textContent += " pet";
       button.classList.toggle("chosen", paused);
     });
-    $("#stage-name").textContent = pet.name;
+    $("#stage-name").textContent = nameOf(pet);
     $("#voice-title").textContent = pet.dog ? (pet.sound === "husky" ? "Howls" : "Barks") : "Meows";
     canvas.classList.toggle("faded", typing);
     const root = document.documentElement.classList;
@@ -319,6 +322,39 @@
 
   function changed() { save(); sync(); }
 
+  // ---- Naming the pet, right under its picture. ----
+  const nameInput = $("#name-input");
+  let renaming = null;
+
+  function showNameBox(show) {
+    nameInput.hidden = !show;
+    $("#stage-name").hidden = $("#rename").hidden = show;
+  }
+
+  function finishRename(keep) {
+    const animal = renaming;
+    if (!animal) return;
+    renaming = null;
+    showNameBox(false);
+    if (!keep) return;
+    const name = nameInput.value.trim();
+    if (name && name !== animal.name) settings.names[animal.slug] = name;
+    else delete settings.names[animal.slug];
+    changed();
+  }
+
+  $("#rename").addEventListener("click", () => {
+    renaming = pet;
+    nameInput.value = nameOf(pet);
+    showNameBox(true);
+    nameInput.focus();
+    nameInput.select();
+  });
+  nameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") finishRename(e.key === "Enter");
+  });
+  nameInput.addEventListener("blur", () => finishRename(true));
+
   const grid = $("#grid");
   for (const animal of site.pets) {
     const card = document.createElement("button");
@@ -331,7 +367,7 @@
     picture.width = 176;
     picture.height = 140;
     picture.loading = "lazy";
-    card.append(picture, animal.name);
+    card.append(picture, nameOf(animal));
     card.addEventListener("click", () => {
       pet = animal;
       settings.pet = animal.slug;

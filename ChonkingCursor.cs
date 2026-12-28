@@ -2148,14 +2148,47 @@ namespace ChonkingCursorApp
         public Coat Pet { get { return ChonkingCursorApp.Coat.All[Coat]; } }
         public bool Dog { get { return Pet.Dog; } }
 
+        // Names the user has given their pets. Kept under each pet's own name, so pets added later cannot shift them.
+        public const int NameLength = 20;
+        readonly Dictionary<string, string> names = new Dictionary<string, string>();
+
+        public bool Renamed(int coat) { return names.ContainsKey(ChonkingCursorApp.Coat.All[coat].Name); }
+
+        public string NameOf(int coat)
+        {
+            string own = ChonkingCursorApp.Coat.All[coat].Name, given;
+            return names.TryGetValue(own, out given) ? given : own;
+        }
+
+        // An empty name gives the pet its own name back.
+        public void Rename(int coat, string name)
+        {
+            string own = ChonkingCursorApp.Coat.All[coat].Name;
+            name = (name ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (name.Length > NameLength) name = name.Substring(0, char.IsHighSurrogate(name[NameLength - 1]) ? NameLength - 1 : NameLength).Trim();
+            if (name.Length == 0 || name == own) names.Remove(own);
+            else names[own] = name;
+        }
+
         static string FilePath
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChonkingCursor", "settings.txt"); }
         }
 
+        static string NamesPath { get { return Path.Combine(Path.GetDirectoryName(FilePath), "names.txt"); } }
+
         public static Settings Load()
         {
             var s = new Settings();
+            try
+            {
+                foreach (var line in File.ReadAllLines(NamesPath))
+                {
+                    var parts = line.Split('\t');
+                    if (parts.Length == 2 && parts[1].Trim().Length > 0) s.names[parts[0]] = parts[1];
+                }
+            }
+            catch (IOException) { }
             try
             {
                 var v = File.ReadAllText(FilePath).Split('|');
@@ -2178,6 +2211,9 @@ namespace ChonkingCursorApp
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             File.WriteAllText(FilePath, string.Join("|", new[] {
                 Coat.ToString(), Size.ToString(System.Globalization.CultureInfo.InvariantCulture), Sound.ToString(), Catnip.ToString(), Border.ToString(), HideFullScreen.ToString(), FadeTyping.ToString() }));
+            var lines = new List<string>();
+            foreach (var pair in names) lines.Add(pair.Key + "\t" + pair.Value);
+            File.WriteAllLines(NamesPath, lines.ToArray());
         }
     }
 
@@ -2282,6 +2318,7 @@ namespace ChonkingCursorApp
     class Chip : Button
     {
         public bool Chosen;
+        public Color Under = ManagerForm.Paper; // What shows around the rounded corners.
         protected bool Hover;
 
         public Chip()
@@ -2296,7 +2333,7 @@ namespace ChonkingCursorApp
         // The rounded background and, for keyboard users, the focus ring.
         protected void Back(Graphics g, Color fill, Color rim, float rimWidth, float corner)
         {
-            g.Clear(ManagerForm.Paper);
+            g.Clear(Under);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = ManagerForm.Rounded(new RectangleF(rimWidth / 2, rimWidth / 2, Width - rimWidth - 1, Height - rimWidth - 1), corner))
             using (var b = new SolidBrush(fill))
@@ -2315,7 +2352,7 @@ namespace ChonkingCursorApp
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             using (var b = new SolidBrush(color))
-            using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+            using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
                 g.DrawString(Text, Font, b, area, format);
         }
 
@@ -2366,6 +2403,8 @@ namespace ChonkingCursorApp
         readonly List<KeyValuePair<CheckBox, Func<bool>>> options = new List<KeyValuePair<CheckBox, Func<bool>>>();
         readonly Chip meowButton, rollButton, pauseButton, catsTab, dogsTab;
         readonly CheckBox pointerOption;
+        readonly TextBox nameBox;
+        int renaming = -1;       // The pet whose name is being typed.
         bool dogs;               // Which pictures are showing.
         int synced = -1;         // The pet last shown as chosen.
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 50 };
@@ -2403,6 +2442,23 @@ namespace ChonkingCursorApp
             stage.Bounds = Box(16, 16, 260, 206);
             stage.Paint += PaintStage;
             Controls.Add(stage);
+
+            // The pet's name is changed right where it is shown.
+            var renameButton = new Chip { Text = "Rename", Bounds = Box(180, 8, 72, 24), Under = Sky };
+            renameButton.Click += delegate { BeginRename(); };
+            stage.Controls.Add(renameButton);
+            nameBox = new TextBox { Visible = false, MaxLength = Settings.NameLength, TextAlign = HorizontalAlignment.Center, BorderStyle = BorderStyle.FixedSingle, Font = nameFont, ForeColor = Ink, Bounds = Box(30, 172, 200, 28) };
+            nameBox.KeyDown += (sender, e) =>
+            {
+                if (e.KeyCode != Keys.Enter && e.KeyCode != Keys.Escape) return;
+                e.SuppressKeyPress = true; // No beep.
+                EndRename(e.KeyCode == Keys.Enter);
+            };
+            nameBox.Leave += delegate { EndRename(true); };
+            stage.Controls.Add(nameBox);
+            stage.MouseMove += (sender, e) => stage.Cursor = e.Y >= stage.Height - 34 * k ? Cursors.IBeam : Cursors.Default;
+            stage.MouseClick += (sender, e) => { if (e.Y >= stage.Height - 34 * k) BeginRename(); else EndRename(true); };
+            MouseClick += delegate { EndRename(true); };
 
             Heading("Size", 296, 14);
             for (int i = 0; i < Settings.SizeNames.Length; i++)
@@ -2485,11 +2541,35 @@ namespace ChonkingCursorApp
             return box;
         }
 
+        public void BeginRename()
+        {
+            if (renaming < 0)
+            {
+                renaming = settings.Coat;
+                nameBox.Text = settings.NameOf(renaming);
+                nameBox.Visible = true;
+            }
+            nameBox.Focus();
+            nameBox.SelectAll();
+        }
+
+        void EndRename(bool keep)
+        {
+            if (renaming < 0) return;
+            int coat = renaming;
+            renaming = -1;
+            string name = nameBox.Text;
+            nameBox.Visible = false;
+            if (keep) { settings.Rename(coat, name); changed(); }
+        }
+
         // Brings the window up to date with the settings.
         public void Sync()
         {
+            // Another pet was picked from the tray menu while a name was being typed.
+            if (renaming >= 0 && renaming != settings.Coat) EndRename(true);
             if (synced != settings.Coat) { synced = settings.Coat; dogs = settings.Dog; }
-            foreach (var card in cards) { card.Visible = Coat.All[card.Index].Dog == dogs; card.Chosen = card.Index == settings.Coat; card.Invalidate(); }
+            foreach (var card in cards) { card.Visible = Coat.All[card.Index].Dog == dogs; card.Chosen = card.Index == settings.Coat; card.Text = settings.NameOf(card.Index); card.Invalidate(); }
             catsTab.Chosen = !dogs; catsTab.Invalidate();
             dogsTab.Chosen = dogs; dogsTab.Invalidate();
             int rows = ((dogs ? Coat.DogMenu : Coat.Menu).Length + 6) / 7;
@@ -2529,7 +2609,13 @@ namespace ChonkingCursorApp
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             using (var b = new SolidBrush(Ink))
             using (var format = new StringFormat { Alignment = StringAlignment.Center })
-                g.DrawString(coat.Name, nameFont, b, new RectangleF(0, stage.Height - 32 * k, stage.Width, 28 * k), format);
+                g.DrawString(settings.NameOf(settings.Coat), nameFont, b, new RectangleF(0, stage.Height - 32 * k, stage.Width, 28 * k), format);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            EndRename(true);
+            base.OnFormClosing(e);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -2576,7 +2662,6 @@ namespace ChonkingCursorApp
             lastMouse = previousMouse = Cursor.Position;
             cat = new PointF(lastMouse.X - 60, lastMouse.Y + 60);
 
-            tray.Text = "Chonking Cursor";
             tray.Visible = true;
             tray.DoubleClick += delegate { OpenManager(); };
             BuildMenu();
@@ -2618,7 +2703,10 @@ namespace ChonkingCursorApp
 
         void BuildMenu()
         {
+            tray.Text = settings.Renamed(settings.Coat) ? settings.NameOf(settings.Coat) : "Chonking Cursor";
             var menu = new ContextMenuStrip();
+            var rename = new ToolStripMenuItem("Rename pet...");
+            rename.Click += delegate { OpenManager(); manager.BeginInvoke((Action)manager.BeginRename); };
             var cats = Themes("Cat theme", Coat.Menu);
             var dogs = Themes("Dog theme", Coat.DogMenu);
             var sizes = new ToolStripMenuItem("Size");
@@ -2654,7 +2742,7 @@ namespace ChonkingCursorApp
             var open = new ToolStripMenuItem("Open manager");
             open.Click += delegate { OpenManager(); };
 
-            menu.Items.AddRange(new ToolStripItem[] { open, new ToolStripSeparator(), cats, dogs, sizes, sound, catnip, border, hide, quiet, new ToolStripSeparator(), meow, roll, pause, update, quit });
+            menu.Items.AddRange(new ToolStripItem[] { open, rename, new ToolStripSeparator(), cats, dogs, sizes, sound, catnip, border, hide, quiet, new ToolStripSeparator(), meow, roll, pause, update, quit });
             var old = tray.ContextMenuStrip;
             tray.ContextMenuStrip = menu;
             if (old != null) BeginInvoke((Action)old.Dispose);
@@ -2667,7 +2755,8 @@ namespace ChonkingCursorApp
             {
                 int index = Array.FindIndex(Coat.All, coat => coat.Name == name);
                 // A single & in a menu would underline the next letter.
-                var item = new ToolStripMenuItem(name.Replace("&", "&&")) { Checked = settings.Coat == index };
+                string label = settings.Renamed(index) ? settings.NameOf(index) + " (" + name + ")" : name;
+                var item = new ToolStripMenuItem(label.Replace("&", "&&")) { Checked = settings.Coat == index };
                 item.Click += delegate { settings.Coat = index; Changed(); };
                 menu.DropDownItems.Add(item);
             }

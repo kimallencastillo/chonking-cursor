@@ -67,7 +67,9 @@ section { padding: 3rem 0; scroll-margin-top: 1rem; }
 
 .stage { margin: 0; background: var(--sky); border-radius: 24px; padding: 1.5rem 1rem 1rem; text-align: center; }
 .stage canvas { width: 100%; max-width: 330px; height: auto; aspect-ratio: 88 / 70; }
-.stage figcaption { font-weight: 700; font-size: 1.2rem; }
+.stage figcaption { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.2rem; }
+.stage figcaption .chip { font-size: .85rem; font-weight: 500; min-height: 32px; padding: .2rem .75rem; }
+#name-input { font: inherit; color: var(--ink); text-align: center; width: 14rem; max-width: 100%; padding: .2rem .5rem; border: 1.5px solid var(--orange); border-radius: 12px; background: #fff; }
 
 .window { border: 1px solid var(--rim); border-radius: 14px; overflow: hidden; background: var(--paper); box-shadow: 0 18px 40px rgb(96 60 20 / .12); }
 .window-bar { display: flex; align-items: center; gap: .5rem; padding: .45rem .85rem; background: #fff; border-bottom: 1px solid var(--rim); font-size: .85rem; }

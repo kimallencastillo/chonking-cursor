@@ -5,7 +5,7 @@ smacks the pointer when you click, rolls when you scroll, gets dizzy when you ci
 asleep when you stop. Before it dozes off it may lick a paw, scratch, stretch and yawn, play with a ball, or knock
 over a glass of water.
 
-![The cat's movements](demo.gif)
+![What the pets do](demo.gif)
 
 ## Download
 
@@ -34,6 +34,8 @@ Persian, Scottish Fold, Bengal, Sphynx, Askal (puspin) and Pink.
 Husky, Shiba Inu, Golden Retriever, Beagle, Dalmatian and Black Lab.
 A dog wags its tail, barks in its breed's own voice (the Husky howls), and gets a bone pointer (and tray icon) in place of the catnip.
 
+- **Names:** press **Rename** (manager window or tray menu) to give a pet your own name. Each pet keeps its own;
+  clear the box to get the original back.
 - **Updates:** press **Check for updates** (manager window or tray menu). The app downloads the new version,
   replaces itself and restarts, so there is nothing to download again by hand.
 - **Typing:** the cat turns see-through so you can read your text. Move the mouse and it turns solid again.
@@ -49,7 +51,7 @@ A dog wags its tail, barks in its breed's own voice (the Husky howls), and gets 
 The app goes online only when you press **Check for updates**: it asks GitHub for the newest release and, if
 you agree, downloads it. To know when to turn see-through, it checks whether a typing key
 is being pressed; it does not record or store what you type. To roll when you scroll, it watches for the
-mouse wheel. Your menu choices are saved in `%APPDATA%\ChonkingCursor\settings.txt`.
+mouse wheel. Your menu choices are saved in `%APPDATA%\ChonkingCursor\settings.txt`, and the names you give your pets in `names.txt` beside it.
 
 ## Build
 

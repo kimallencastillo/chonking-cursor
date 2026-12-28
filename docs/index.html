@@ -35,7 +35,11 @@
     </div>
     <figure class="stage">
       <canvas id="stage" width="264" height="210" role="img" aria-label="Your chosen pet moving"></canvas>
-      <figcaption id="stage-name">Orange tabby</figcaption>
+      <figcaption>
+        <span id="stage-name">Orange tabby</span>
+        <input id="name-input" maxlength="20" autocomplete="off" aria-label="Your pet's name" hidden>
+        <button type="button" class="chip" id="rename">Rename</button>
+      </figcaption>
     </figure>
   </section>
 
@@ -129,10 +133,15 @@
         </p>
       </article>
       <article>
+        <h3>Name your pet</h3>
+        <p>Press <strong>Rename</strong> in the manager window or the tray menu. Every pet keeps its own name; clear it to get the original back.</p>
+      </article>
+      <article>
         <h3>Tray menu</h3>
         <p>Right-click the icon in the system tray for everything.</p>
         <ul class="menu">
           <li>Open manager</li>
+          <li>Rename pet...</li>
           <li class="sep">Cat theme</li>
           <li>Dog theme</li>
           <li>Size</li>
