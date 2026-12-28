@@ -21,7 +21,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("A desktop cat or dog that follows your mouse")]
 [assembly: System.Reflection.AssemblyCompany("Allen")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Allen, MIT License")]
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
 
 namespace ChonkingCursorApp
 {
